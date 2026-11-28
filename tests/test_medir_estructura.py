@@ -232,7 +232,10 @@ def uso_t(ident, nombre, cwd, ts="2026-01-01T00:00:01Z", **inp):
     ("npx tsc", "tsc"), ("sudo docker ps", "docker"), ("timeout 30 npm test", "npm"),
     ("/opt/x/bin/tool --a", "tool"),
     ("cd /a/b\nnpm test", "npm"), ("cd x || foo bar", "foo"), ("(cd x && mvn -q test)", "mvn"),
-    ("{ cd x; make; }", "make"), ("cd x\n\ncd y\ngit status", "git"), ("cat a.py | head", "cat"), ("", "?"),
+    ("{ cd x; make; }", "make"),
+    ("R=/a/b; cd $R && mvn test", "mvn"), ('R=/a/b\ncd "$R"\ngit status', "git"),
+    ("export X=1 && npm test", "npm"), ("cd /a", "cd"), ("git commit -m 'a; b && c'", "git"),
+    ("cat x.py | head", "cat"), ("cd x\n\ncd y\ngit status", "git"), ("cat a.py | head", "cat"), ("", "?"),
 ])
 def test_token_bash(m, cmd, esperado):
     assert m.token_bash(cmd) == esperado

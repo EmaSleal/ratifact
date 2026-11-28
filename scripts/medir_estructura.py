@@ -146,19 +146,36 @@ _PREFIJOS_SIMPLES = {"sudo", "npx", "command", "exec", "time", "env", "nohup"}
 _LECTORES = {"cat", "sed", "head", "tail", "less"}
 
 
-def token_bash(comando) -> str:
-    """First word of a Bash command after skipping `cd X &&`/`cd X ;`, VAR=value, uv run, npx, sudo, timeout N.
-    Only this token is ever kept; a path is reduced to its basename unless it is `./x`."""
-    if not isinstance(comando, str):
-        return "?"
-    c = comando.strip()
-    while True:
-        n = re.sub(r"^[\s({]+", "", c)
-        n = re.sub(r"^cd\s+(?:\"[^\"]*\"|'[^']*'|\S+?)[ \t]*(?:&&|\|\||;|\r?\n)\s*", "", n)
-        if n == c:
-            break
-        c = n
-    t = c.split()
+def _segmentos(c: str) -> list[str]:
+    """Split on `&&`, `||`, `;` and newlines outside quotes (a single `|` or `&` does not split)."""
+    out, cur, comilla, i = [], [], None, 0
+    while i < len(c):
+        ch = c[i]
+        if ch == "\\" and comilla != "'" and i + 1 < len(c):
+            cur.append(c[i:i + 2])
+            i += 2
+            continue
+        if comilla:
+            if ch == comilla:
+                comilla = None
+        elif ch in "\"'":
+            comilla = ch
+        elif ch in ";\n" or c[i:i + 2] in ("&&", "||"):
+            out.append("".join(cur))
+            cur = []
+            i += 1 if ch in ";\n" else 2
+            continue
+        cur.append(ch)
+        i += 1
+    out.append("".join(cur))
+    return out
+
+
+_OMITIDOS = {"cd", "pushd", "export", "set"}
+
+
+def _primero(t: list[str]) -> int:
+    """Index of the first real word after VAR=value, sudo, npx, uv run, timeout N... (len(t) if none)."""
     i = 0
     while i < len(t):
         w = t[i]
@@ -174,12 +191,32 @@ def token_bash(comando) -> str:
                 i += 1
         else:
             break
-    if i >= len(t):
+    return i
+
+
+def token_bash(comando) -> str:
+    """First word of a Bash command: the command is split into simple-command segments (&&, ||, ;, newline);
+    segments that are empty, pure assignments or start with cd/pushd/export/set are skipped, and prefixes
+    (VAR=value, uv run, npx, sudo, timeout N...) are skipped. Only that token is ever kept; a path is reduced to its
+    basename unless it is `./x`. If only cd/pushd segments exist the token is `cd`."""
+    if not isinstance(comando, str):
         return "?"
-    w = t[i].strip("\"'`(){};|&")
-    if w.startswith("/") or ("/" in w and not w.startswith("./")):
-        w = os.path.basename(w)
-    return w if re.fullmatch(r"\.?/?[\w.+@-]{1,40}", w) else "?"
+    hubo_cd = False
+    for seg in _segmentos(comando.strip()):
+        t = re.sub(r"^[\s({]+", "", seg).split()
+        i = _primero(t)
+        if i >= len(t):
+            continue
+        w = t[i].strip("\"'`(){};|&")
+        if w in _OMITIDOS:
+            hubo_cd = hubo_cd or w in ("cd", "pushd")
+            continue
+        if not w:
+            continue
+        if w.startswith("/") or ("/" in w and not w.startswith("./")):
+            w = os.path.basename(w)
+        return w if re.fullmatch(r"\.?/?[\w.+@-]{1,40}", w) else "?"
+    return "cd" if hubo_cd else "?"
 
 
 def bash_lee_codigo(comando, token: str) -> bool:
