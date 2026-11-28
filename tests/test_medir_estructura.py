@@ -219,3 +219,110 @@ def test_sin_dato_no_afecta_porcentajes(m, mundo):
     assert "100 / 1000 = 10.0%" in informe
     assert "completas: calls=1 chars=100 media=100 mediana=100 (100.0% de chars)" in informe.replace("  ", " ")
     assert "por rango: calls=0" in informe.replace("  ", " ")
+
+
+def uso_t(ident, nombre, cwd, ts="2026-01-01T00:00:01Z", **inp):
+    return {"type": "assistant", "cwd": cwd, "gitBranch": "main", "timestamp": ts,
+            "message": {"content": [{"type": "tool_use", "id": ident, "name": nombre, "input": inp}]}}
+
+
+@pytest.mark.parametrize("cmd,esperado", [
+    ("git status", "git"), ("cd /x/y && mvn test", "mvn"), ("cd /x ; ./mvnw -q verify", "./mvnw"),
+    ("FOO=1 BAR=2 gradle build", "gradle"), ("uv run --with pytest --with mcp pytest -q", "pytest"),
+    ("npx tsc", "tsc"), ("sudo docker ps", "docker"), ("timeout 30 npm test", "npm"),
+    ("/opt/x/bin/tool --a", "tool"), ("cat a.py | head", "cat"), ("", "?"),
+])
+def test_token_bash(m, cmd, esperado):
+    assert m.token_bash(cmd) == esperado
+
+
+def test_desglose_por_herramienta_suma_total(m, mundo):
+    c = mundo["cwd"]
+    escribir(mundo["sesion"], [
+        uso("r", f"{c}/a.py", c), res("r", numerado(5), c),
+        uso_t("b1", "Bash", c, command="git log"), res("b1", "x" * 50, c),
+        uso_t("b2", "Bash", c, command="cd /q && mvn test"), res("b2", "x" * 500, c),
+        uso_t("g", "Grep", c, pattern="p"), res("g", "x" * 30, c),
+        uso_t("e", "Edit", c, file_path="a"), res("e", "x" * 7, c),
+        uso_t("t", "Task", c, prompt="p"), res("t", "x" * 40, c),
+        uso_t("m", "mcp__codegraph__codegraph_explore", c), res("m", "x" * 300, c),
+        res("huerfano", "x" * 11, c)])
+    g, _ = medir(m, mundo)
+    gr = list(g.values())[0]
+    assert sum(sum(v) for v in gr.por_tool.values()) == gr.total_chars
+    assert {k: sum(v) for k, v in gr.por_tool.items()} == {
+        "Read": len(numerado(5)), "Bash": 550, "Grep": 30, "Edit/Write": 7, "Task/Agent": 40,
+        "mcp:codegraph": 300, "otros": 11}
+    assert {k: sum(v) for k, v in gr.por_bash.items()} == {"git": 50, "mvn": 500}
+    informe = m.informe_lecturas(g, Counter(), False, [])
+    assert informe.index("mcp:codegraph") < informe.index("Grep:") and "Bash por primer comando" in informe
+
+
+def test_grupo_sin_lecturas_de_codigo_se_imprime(m, mundo):
+    c = mundo["cwd"]
+    escribir(mundo["sesion"], [uso_t("b", "Bash", c, command="ls"), res("b", "x" * 10, c)])
+    informe = m.informe_lecturas(medir(m, mundo)[0], Counter(), False, [])
+    assert "lecturas de código (Read): 0" in informe and "ls: calls=1" in informe
+
+
+def test_bash_otros_y_codigo_por_bash_sin_ruta(m, mundo):
+    c = mundo["cwd"]
+    lineas = []
+    for i in range(12):
+        lineas += [uso_t(f"c{i}", "Bash", c, command=f"tool{i} arg"), res(f"c{i}", "x" * (i + 1), c)]
+    lineas += [uso_t("k1", "Bash", c, command=f"cat {c}/{SENTINELA}/mod.py"), res("k1", "x" * 200, c),
+               uso_t("k2", "Bash", c, command=f"sed -n 1,5p '{c}/{SENTINELA}/mod.go'"), res("k2", "x" * 100, c),
+               uso_t("k3", "Bash", c, command=f"cat {c}/notas.md"), res("k3", "x" * 9, c),
+               uso_t("k4", "Bash", c, command=f"grep x {c}/mod.py"), res("k4", "x" * 9, c)]
+    escribir(mundo["sesion"], lineas)
+    g, _ = medir(m, mundo)
+    gr = list(g.values())[0]
+    assert sorted(gr.bash_codigo) == [100, 200]
+    informe = m.informe_lecturas(g, Counter(), False, [])
+    assert "código leído por Bash: calls=2 chars=300" in informe and "otros: calls=" in informe
+    env = {**os.environ, "CLAUDE_CONFIG_DIR": str(mundo["base"].parent)}
+    p = subprocess.run([sys.executable, str(SCRIPT), "lecturas", "--dias", "1", "--rutas"], capture_output=True,
+                       text=True, env=env)
+    assert p.returncode == 0 and SENTINELA not in p.stdout and "mod.py" not in p.stdout
+
+
+def test_repetida_lectura_con_error_no_marca_vista(m, mundo):
+    c = mundo["cwd"]
+    escribir(mundo["sesion"], [
+        uso("a", f"{c}/a.py", c, ts="2026-01-01T00:00:01Z"), res("a", "fallo", c, is_error=True),
+        uso("b", f"{c}/a.py", c, ts="2026-01-01T00:00:03Z"), res("b", numerado(5), c),
+        uso("d", f"{c}/a.py", c, ts="2026-01-01T00:00:05Z"), res("d", numerado(5), c)])
+    assert [x.repetida for x in todas(medir(m, mundo)[0])] == [False, True]
+
+
+def test_empate_de_instante_principal_antes_que_trabajador(m, mundo):
+    c = mundo["cwd"]
+    escribir(mundo["base"] / "p" / "s1" / "subagents" / "agent-1.jsonl",
+             [uso("w", f"{c}/a.py", c, ts="2026-01-01T00:00:01Z"), res("w", numerado(5), c)])
+    escribir(mundo["sesion"], [uso("a", f"{c}/a.py", c, ts="2026-01-01T00:00:01Z"), res("a", numerado(5), c)])
+    lect = todas(medir(m, mundo)[0])
+    assert {x.trabajador: x.repetida for x in lect} == {False: False, True: True}
+
+
+def test_repos_desglose_por_extension(m, tmp_path):
+    repo = tmp_path / "repo2"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    for k, v in (("user.name", "t"), ("user.email", "t@local"), ("maintenance.auto", "false"), ("gc.auto", "0"),
+                 ("commit.gpgsign", "false")):
+        git(repo, "config", k, v)
+    (repo / "a.py").write_text("x\n" * 600)
+    (repo / "b.sql").write_text("x\n" * 1200)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "uno")
+    with open(repo / "a.py", "a") as f:
+        f.write("y\n" * 30)
+    with open(repo / "b.sql", "a") as f:
+        f.write("y\n" * 70)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "dos")
+    r = m.medir_repo(str(repo), 30)
+    assert r["ext"][".py"] == {"mas500": 1, "mas1000": 0, "anadidas": 630, "a500": 30}
+    assert r["ext"][".sql"] == {"mas500": 1, "mas1000": 1, "anadidas": 1270, "a500": 70}
+    texto = m.informe_repo(str(repo), r, 30, False)
+    assert texto.index("  .sql:") < texto.index("  .py:")

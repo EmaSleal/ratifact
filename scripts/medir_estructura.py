@@ -12,6 +12,7 @@ import argparse
 import json
 import math
 import os
+import re
 import statistics
 import subprocess
 import sys
@@ -90,8 +91,16 @@ class Res:                       # a tool_result: only lengths are kept
 
 
 @dataclass
+class Uso:                       # any tool_use: only the tool name and, for Bash, the command token (never the command)
+    nombre: str
+    token: str | None = None
+    codigo: bool = False         # Bash only: cat/sed/head/tail/less naming a code file
+
+
+@dataclass
 class Sesion:
     cwd: str | None = None
+    usos: dict = field(default_factory=dict)
     lecturas: dict = field(default_factory=dict)
     resultados: dict = field(default_factory=dict)
 
@@ -110,6 +119,9 @@ class Lectura:
 class Grupo:
     lecturas: list = field(default_factory=list)
     total_chars: int = 0
+    por_tool: dict = field(default_factory=dict)      # category -> [chars per result]
+    por_bash: dict = field(default_factory=dict)      # command token -> [chars per result]
+    bash_codigo: list = field(default_factory=list)   # chars per Bash result that read a code file
 
 
 def _medida(contenido) -> tuple[int, int]:
@@ -130,6 +142,63 @@ def _str(v) -> str | None:
     return v if isinstance(v, str) and v else None
 
 
+_PREFIJOS_SIMPLES = {"sudo", "npx", "command", "exec", "time", "env", "nohup"}
+_LECTORES = {"cat", "sed", "head", "tail", "less"}
+
+
+def token_bash(comando) -> str:
+    """First word of a Bash command after skipping `cd X &&`/`cd X ;`, VAR=value, uv run, npx, sudo, timeout N.
+    Only this token is ever kept; a path is reduced to its basename unless it is `./x`."""
+    if not isinstance(comando, str):
+        return "?"
+    c = comando.strip()
+    while True:
+        n = re.sub(r"^cd\s+(?:\"[^\"]*\"|'[^']*'|\S+?)\s*(?:&&|;)\s*", "", c)
+        if n == c:
+            break
+        c = n
+    t = c.split()
+    i = 0
+    while i < len(t):
+        w = t[i]
+        if re.match(r"^[A-Za-z_]\w*=", w) or w in _PREFIJOS_SIMPLES:
+            i += 1
+        elif w == "uv" and i + 1 < len(t) and t[i + 1] == "run":
+            i += 2
+            while i < len(t) and t[i].startswith("-"):
+                i += 2 if t[i] in ("--with", "--project", "--python", "--directory", "--extra", "-p", "-w") else 1
+        elif w == "timeout":
+            i += 1
+            while i < len(t) and (t[i].startswith("-") or re.match(r"^\d+[smhd]?$", t[i])):
+                i += 1
+        else:
+            break
+    if i >= len(t):
+        return "?"
+    w = t[i].strip("\"'`(){}")
+    if w.startswith("/") or ("/" in w and not w.startswith("./")):
+        w = os.path.basename(w)
+    return w if re.fullmatch(r"\.?/?[\w.+@-]{1,40}", w) else "?"
+
+
+def bash_lee_codigo(comando, token: str) -> bool:
+    if token not in _LECTORES or not isinstance(comando, str):
+        return False
+    return any(os.path.splitext(w.strip("\"'`;|&<>()"))[1].lower() in EXT_CODIGO for w in comando.split())
+
+
+def categoria(nombre: str | None) -> str:
+    if nombre in ("Read", "Bash", "Grep", "Glob"):
+        return nombre
+    if nombre in ("Edit", "Write", "MultiEdit"):
+        return "Edit/Write"
+    if nombre in ("Task", "Agent"):
+        return "Task/Agent"
+    if nombre and nombre.startswith("mcp__") and nombre.count("__") >= 2:
+        return "mcp:" + nombre.split("__")[1]
+    return "otros"
+
+
 def _linea(d: dict, es_sub: bool, s: Sesion, orden: tuple, omit: Counter) -> None:
     if s.cwd is None:
         s.cwd = _str(d.get("cwd"))
@@ -142,6 +211,15 @@ def _linea(d: dict, es_sub: bool, s: Sesion, orden: tuple, omit: Counter) -> Non
         if not isinstance(it, dict):
             continue
         tipo = it.get("type")
+        if tipo == "tool_use":
+            ident, nombre, inp = _str(it.get("id")), _str(it.get("name")), it.get("input")
+            if ident and nombre and ident not in s.usos:
+                if nombre == "Bash":
+                    cmd = inp.get("command") if isinstance(inp, dict) else None
+                    tok = token_bash(cmd)
+                    s.usos[ident] = Uso(nombre, tok, bash_lee_codigo(cmd, tok))
+                else:
+                    s.usos[ident] = Uso(nombre)
         if tipo == "tool_use" and it.get("name") == "Read":
             ident = _str(it.get("id"))
             inp = it.get("input")
@@ -152,7 +230,7 @@ def _linea(d: dict, es_sub: bool, s: Sesion, orden: tuple, omit: Counter) -> Non
             if ident not in s.lecturas:
                 completa = inp.get("offset") is None and inp.get("limit") is None
                 s.lecturas[ident] = Lect(ruta, completa, trabajador, _str(d.get("cwd")), _str(d.get("gitBranch")),
-                                         orden)
+                                         (orden[0], trabajador, orden[1]))   # ties: main file before workers
         elif tipo == "tool_result":
             ident = _str(it.get("tool_use_id"))
             if ident is None:
@@ -224,12 +302,20 @@ def agrupar(sesiones: list[Sesion], proyectos: list[str]) -> dict:
             g = grupo(r.cwd, r.rama, s)
             if g is not None:
                 g.total_chars += r.chars
+                u = s.usos.get(ident)
+                g.por_tool.setdefault(categoria(u.nombre if u else None), []).append(r.chars)
+                if u and u.nombre == "Bash":
+                    g.por_bash.setdefault(u.token or "?", []).append(r.chars)
+                    if u.codigo:
+                        g.bash_codigo.append(r.chars)
         vistas: set = set()
         for ident, l in sorted(s.lecturas.items(), key=lambda kv: kv[1].orden):
+            r = s.resultados.get(ident)
+            if r is None or r.error:          # a failed or unanswered Read does not mark the path as seen
+                continue
             repetida = l.ruta in vistas
             vistas.add(l.ruta)
-            r = s.resultados.get(ident)
-            if r is None or r.error or not es_codigo(l.ruta):
+            if not es_codigo(l.ruta):
                 continue
             g = grupo(l.cwd, l.rama, s)
             if g is None:
@@ -256,23 +342,50 @@ def _pct(a: int, b: int) -> str:
     return f"{100 * a / b:.1f}%" if b else "-"
 
 
+def _desglose(g: Grupo) -> list[str]:
+    out = [f"tool_result por herramienta (total {g.total_chars} chars):"]
+    for k, v in sorted(g.por_tool.items(), key=lambda kv: -sum(kv[1])):
+        out.append(f"  {k}: {_est(v)} ({_pct(sum(v), g.total_chars)})")
+    if g.por_bash:
+        tot = sum(sum(v) for v in g.por_bash.values())
+        ord_ = sorted(g.por_bash.items(), key=lambda kv: -sum(kv[1]))
+        out.append("Bash por primer comando (top 10):")
+        for k, v in ord_[:10]:
+            out.append(f"  {k}: calls={len(v)} chars={sum(v)} ({_pct(sum(v), tot)}) media={statistics.mean(v):.0f} "
+                       f"max={max(v)}")
+        resto = [c for _, v in ord_[10:] for c in v]
+        if resto:
+            out.append(f"  otros: calls={len(resto)} chars={sum(resto)} ({_pct(sum(resto), tot)}) "
+                       f"media={statistics.mean(resto):.0f} max={max(resto)}")
+    return out
+
+
 def informe_lecturas(grupos: dict, omit: Counter, rutas: bool, proyectos: list[str]) -> str:
     out = [CRITERIO]
     if not grupos:
         out.append("sin lecturas de código en el periodo")
     for (proy, rama) in sorted(grupos, key=lambda k: (k[0], k[1])):
         g = grupos[(proy, rama)]
-        if not g.lecturas:
+        if not g.lecturas and not g.total_chars:
             continue
         con = [x for x in g.lecturas if x.cubo != SIN_DATO]
         sin = [x for x in g.lecturas if x.cubo == SIN_DATO]
         total = sum(x.chars for x in con)
         out.append("")
         out.append(f"== {os.path.basename(proy.rstrip('/')) or proy} | rama {rama} ==")
-        out.append(f"lecturas de código: {_est([x.chars for x in g.lecturas])}")
-        out.append(f"sin dato (fuera de %): {_est([x.chars for x in sin])}")
         codigo = total
-        out.append(f"código leído / todos los tool_result: {codigo} / {g.total_chars} = {_pct(codigo, g.total_chars)}")
+        if not g.lecturas:
+            out.append("lecturas de código (Read): 0")
+        else:
+            out.append(f"lecturas de código (Read): {_est([x.chars for x in g.lecturas])}")
+            out.append(f"sin dato (fuera de %): {_est([x.chars for x in sin])}")
+            out.append(f"código leído / todos los tool_result: {codigo} / {g.total_chars} = "
+                       f"{_pct(codigo, g.total_chars)}")
+        bc = sum(g.bash_codigo)
+        out.append(f"código leído por Bash: calls={len(g.bash_codigo)} chars={bc} ({_pct(bc, g.total_chars)} del total)")
+        out += _desglose(g)
+        if not g.lecturas:
+            continue
         out.append("por tamaño de archivo (líneas):")
         for c in CUBOS:
             v = [x.chars for x in con if x.cubo == c]
@@ -347,7 +460,16 @@ def medir_repo(repo: str, dias: int, omit: Counter | None = None) -> dict:
     lin = sorted(n for n, _ in tam)
     res = {"archivos": len(tam), "p50": _percentil(lin, 50), "p90": _percentil(lin, 90), "max": lin[-1] if lin else 0,
            "mas500": sum(n > 500 for n in lin), "mas1000": sum(n > 1000 for n in lin),
-           "mayores": sorted(tam, reverse=True)[:10], "commits": 0, "anadidas": 0, "a500": 0, "a1000": 0}
+           "mayores": sorted(tam, reverse=True)[:10], "commits": 0, "anadidas": 0, "a500": 0, "a1000": 0, "ext": {}}
+    ext = res["ext"]
+
+    def e(r):
+        return ext.setdefault(os.path.splitext(r)[1].lower(), {"mas500": 0, "mas1000": 0, "anadidas": 0, "a500": 0})
+
+    for n, r in tam:
+        x = e(r)
+        x["mas500"] += n > 500
+        x["mas1000"] += n > 1000
     try:
         log = _git(repo, "log", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--numstat",
                    f"--since={dias}.days.ago", "--format=%x01%H %P").decode("utf-8", "replace")
@@ -371,8 +493,10 @@ def medir_repo(repo: str, dias: int, omit: Counter | None = None) -> dict:
             añadidas = int(campos[0])
             antes = lector.lineas(padre, campos[2]) if padre else 0
             res["anadidas"] += añadidas
+            e(campos[2])["anadidas"] += añadidas
             if antes > 500:
                 res["a500"] += añadidas
+                e(campos[2])["a500"] += añadidas
             if antes > 1000:
                 res["a1000"] += añadidas
     finally:
@@ -387,6 +511,10 @@ def informe_repo(repo: str, r: dict, dias: int, rutas: bool) -> str:
            f"últimos {dias} días (first-parent de HEAD): commits={r['commits']} | líneas añadidas a código="
            f"{r['anadidas']} | a archivos con >500 antes: {r['a500']} ({_pct(r['a500'], r['anadidas'])}) | "
            f">1000 antes: {r['a1000']} ({_pct(r['a1000'], r['anadidas'])})"]
+    out.append("por extensión (ordenado por líneas añadidas a archivos >500):")
+    for k, x in sorted(r["ext"].items(), key=lambda kv: (-kv[1]["a500"], -kv[1]["mas500"], kv[0])):
+        out.append(f"  {k}: archivos >500={x['mas500']} >1000={x['mas1000']} añadidas={x['anadidas']} "
+                   f"añadidas a >500 antes={x['a500']}")
     if rutas:
         out.append("10 archivos más grandes:")
         out += [f"  {n} {p}" for n, p in r["mayores"]]
