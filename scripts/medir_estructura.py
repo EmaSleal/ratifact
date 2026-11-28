@@ -153,7 +153,8 @@ def token_bash(comando) -> str:
         return "?"
     c = comando.strip()
     while True:
-        n = re.sub(r"^cd\s+(?:\"[^\"]*\"|'[^']*'|\S+?)\s*(?:&&|;)\s*", "", c)
+        n = re.sub(r"^[\s({]+", "", c)
+        n = re.sub(r"^cd\s+(?:\"[^\"]*\"|'[^']*'|\S+?)[ \t]*(?:&&|\|\||;|\r?\n)\s*", "", n)
         if n == c:
             break
         c = n
@@ -175,7 +176,7 @@ def token_bash(comando) -> str:
             break
     if i >= len(t):
         return "?"
-    w = t[i].strip("\"'`(){}")
+    w = t[i].strip("\"'`(){};|&")
     if w.startswith("/") or ("/" in w and not w.startswith("./")):
         w = os.path.basename(w)
     return w if re.fullmatch(r"\.?/?[\w.+@-]{1,40}", w) else "?"

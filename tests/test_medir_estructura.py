@@ -230,7 +230,9 @@ def uso_t(ident, nombre, cwd, ts="2026-01-01T00:00:01Z", **inp):
     ("git status", "git"), ("cd /x/y && mvn test", "mvn"), ("cd /x ; ./mvnw -q verify", "./mvnw"),
     ("FOO=1 BAR=2 gradle build", "gradle"), ("uv run --with pytest --with mcp pytest -q", "pytest"),
     ("npx tsc", "tsc"), ("sudo docker ps", "docker"), ("timeout 30 npm test", "npm"),
-    ("/opt/x/bin/tool --a", "tool"), ("cat a.py | head", "cat"), ("", "?"),
+    ("/opt/x/bin/tool --a", "tool"),
+    ("cd /a/b\nnpm test", "npm"), ("cd x || foo bar", "foo"), ("(cd x && mvn -q test)", "mvn"),
+    ("{ cd x; make; }", "make"), ("cd x\n\ncd y\ngit status", "git"), ("cat a.py | head", "cat"), ("", "?"),
 ])
 def test_token_bash(m, cmd, esperado):
     assert m.token_bash(cmd) == esperado
