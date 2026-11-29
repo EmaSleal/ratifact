@@ -340,3 +340,14 @@ def test_repos_desglose_por_extension(m, tmp_path):
 def test_token_bash_no_filtra_texto_entre_comillas(m, cmd, esperado):
     tok = m.token_bash(cmd)
     assert tok == esperado and "SENTINEL" not in tok
+
+
+@pytest.mark.parametrize("cmd,esperado", [
+    ("FOO=$(echo SENTINEL) ls", "?"), ("FOO=`echo SENTINEL` ls", "?"), ("FOO=$(echo SENTINEL; x) ls", "?"),
+    ("FOO=$(date) ls", "ls"), ("env -i A=SENTINEL git status", "git"), ("sudo -u SENTINEL ls", "ls"),
+    ("sudo -E -g SENTINEL -- ls", "ls"), ("env -u SENTINEL -C /SENTINEL make", "make"), ("--SENTINEL x", "?"),
+    ("echo $(echo SENTINEL)", "echo"),
+])
+def test_token_bash_sustituciones_y_flags(m, cmd, esperado):
+    tok = m.token_bash(cmd)
+    assert tok == esperado and "SENTINEL" not in tok

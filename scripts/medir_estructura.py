@@ -143,7 +143,8 @@ def _str(v) -> str | None:
     return v if isinstance(v, str) and v else None
 
 
-_PREFIJOS_SIMPLES = {"sudo", "npx", "command", "exec", "time", "env", "nohup"}
+_PREFIJOS_SIMPLES = {"npx", "command", "exec", "time", "nohup"}
+_FLAGS_CON_ARG = {"sudo": {"-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U"}, "env": {"-u", "-C"}}
 _LECTORES = {"cat", "sed", "head", "tail", "less"}
 
 
@@ -180,8 +181,16 @@ def _primero(t: list[str]) -> int:
     i = 0
     while i < len(t):
         w = t[i]
-        if re.match(r"^[A-Za-z_]\w*=", w) or w in _PREFIJOS_SIMPLES:
+        if re.match(r"^[A-Za-z_]\w*=", w):
+            if ("$(" in w and ")" not in w.split("$(", 1)[1]) or w.count("`") % 2:
+                raise ValueError("unclosed substitution in an assignment")
             i += 1
+        elif w in _PREFIJOS_SIMPLES:
+            i += 1
+        elif w in _FLAGS_CON_ARG:
+            i += 1
+            while i < len(t) and t[i].startswith("-"):
+                i += 2 if t[i] in _FLAGS_CON_ARG[w] else 1
         elif w == "uv" and i + 1 < len(t) and t[i + 1] == "run":
             i += 2
             while i < len(t) and t[i].startswith("-"):
@@ -206,9 +215,9 @@ def token_bash(comando) -> str:
     for seg in _segmentos(comando.strip()):
         try:
             t = shlex.split(re.sub(r"^[\s({]+", "", seg), posix=True)     # quote-aware: no fragments of quoted text
+            i = _primero(t)
         except ValueError:
             return "?"
-        i = _primero(t)
         if i >= len(t):
             continue
         w = t[i].strip("\"'`(){};|&")
@@ -219,7 +228,7 @@ def token_bash(comando) -> str:
             continue
         if w.startswith("/") or ("/" in w and not w.startswith("./")):
             w = os.path.basename(w)
-        return w if re.fullmatch(r"\.?/?[\w.+@-]{1,40}", w) else "?"
+        return w if re.fullmatch(r"\.?/?[\w.+@-]{1,40}", w) and not w.startswith("-") else "?"
     return "cd" if hubo_cd else "?"
 
 
