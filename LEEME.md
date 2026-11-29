@@ -267,6 +267,12 @@ Flujo: en Claude Desktop se acuerda un cambio y se registra con `create_task` �
 en Claude Code, dentro del repositorio, se ejecuta `/run-task T-NNN` (que empieza con `read_task`) → Claude Code crea la rama, implementa, corre las pruebas
 del proyecto ("How to verify") y deja la tarea `in_review` (o `failed`) con el resultado → usted revisa la rama e integra.
 
+`create_task` avisa cuando un archivo de código listado en `files` ya tiene más de 500 líneas en la rama principal (la
+tarea se crea igual), para decidir con el usuario entre un criterio de no crecimiento o un refactor previo. Al verificar,
+`/run-task` reporta hallazgos estructurales objetivos del diff (archivos grandes que crecieron, funciones de más de 80
+líneas, bloques duplicados) sin fallar la tarea por ellos, y el resultado los declara en una línea `Structure:`;
+`update_task(..., "in_review")` avisa si falta esa línea.
+
 Instalación del comando: una sola vez por equipo, con los enlaces globales de la sección 12 (no se copia por repositorio).
 Claude Code debe tener el MCP registrado (sección 2) para leer y actualizar la tarea.
 

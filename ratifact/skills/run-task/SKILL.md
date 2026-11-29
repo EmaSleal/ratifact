@@ -45,6 +45,13 @@ Run the command in the spec's **"How to verify"** section, from the repository r
 
 When verification needs a repository copy, create it from the task branch with `git archive`, which includes versioned files only; do not copy the working tree with `cp`, `rsync`, or similar tools. For example: `git archive <branch> | tar -x -C <dir>`. Do not copy production data or database dumps into temporary space. If a check needs them, use them where they already are or use an isolated container, and declare that in the result.
 
+Also review the structure of the branch diff against the main branch. This review only reports; do it whether or not you delegate. Report:
+- (a) each code file (`.py .java .kt .ts .tsx .js .jsx .vue .html .css .scss .go`; never `.sql`) that had more than 500 lines on the main branch and received added lines, with its lines before and the lines added;
+- (b) each new or modified function or method whose body exceeds 80 lines after the change;
+- (c) blocks of 15 or more nearly identical lines added in two or more places of the diff.
+
+Do not fail the task for these findings, unless an acceptance criterion requires it.
+
 ## 4. Close
 - Before either `update_task` call with `in_review` or `failed`, delete only the repository copies and data files you created for this task in temporary space during this session. Never delete files created by another session or user.
 - **Tests green and criteria met:** commit on the branch (`T-NNN: <title>`; for a task sent back, `T-NNN: fixes from review N`) and call
@@ -52,6 +59,9 @@ When verification needs a repository copy, create it from the task branch with `
 - **Something fails and cannot be solved within scope:** commit the progress anyway and call `update_task(..., "failed", result=...)` explaining what fails and why.
 - Keep the `result` self-contained: include evidence in the result itself or in the repository, and do not cite temporary files as evidence.
 - The `result` includes: files touched, tests run with their count (pass/fail), criterion by criterion, any deviation from the spec, a line `Workers: <role>/<model>×<n>, …` with every worker you delegated to (e.g. `Workers: explore/haiku×1, write/sonnet×2, verify/sonnet×1`; add `escalated: write` if you took over the implementation after a writer failed verification twice) or `Workers: none — reason: <why>`, and a separate line `Integrations used: …` only for integrations (e.g. `codegraph (n queries)`, or `none`; no role names there). If a review (e.g. RDD) ran on the change, add one line summarizing its receipt (depth, findings, corrections). For a task sent back, also go over each additional criterion of the review.
+- The `result` also includes a separate line with the structural review: `Structure: none` or `Structure: <n> finding(s) — <finding>; <finding>…`. Examples:
+  - `Structure: none`
+  - `Structure: 2 finding(s) — app/service.py had 640 lines, +35 added; function build_report is 95 lines after the change`
 - **`Workers:` format:** `Workers: <role>/<model>×<n>, …[, rework: <role>×<n>, …][, escalated: <role>][, skipped: explore][ — note: <free text>]`. `<role>/<model>×<n>` counts initial briefs only; `rework: <role>×<n>` counts re-sends of that role caused by a defect detected by the verifier or by the orchestrator's diff review (the role must appear among the workers, n ≥ 1); a note starts at the canonical ` — note:` or at the ASCII ` - note:` / ` -- note:` (also `none - reason:`); an ASCII hyphen anywhere else separates nothing and is an invalid token. The parser ignores the note's text. `skipped: explore` declares that you skipped the explore worker because the main session had already explored the task's files in this session; it needs the reason in the note, and it cannot appear together with an explore worker (write and verify can never be skipped). **No parentheses: rework goes in `rework:`, comments go in `— note:`.** Examples:
   - `Workers: explore/haiku×1, write/sonnet×1, verify/sonnet×1, rework: write×1 — note: resumed once for the verify fix`
   - `Workers: explore/haiku×1, write/sonnet×2, verify/sonnet×1, rework: write×2, verify×1, escalated: write`

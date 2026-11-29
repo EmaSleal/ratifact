@@ -6,6 +6,7 @@ import re
 
 from ratifact import build as _build
 from ratifact import delegacion as _delegacion
+from ratifact import estructura as _estructura
 from ratifact import modelos as _modelos
 from ratifact import workers as _workers
 from ratifact import registros as _registros  # _ahora se busca en su módulo: las pruebas la reemplazan ahí
@@ -14,6 +15,7 @@ from ratifact.catalogo import _registros_en
 from ratifact.config import ErrorMemoria, _mem, _proyectos, _repos, _valor
 from ratifact.esquema import _bloqueo, _idioma_contenido
 from ratifact.herramientas.decisiones_visibilidad import _avisos_decisiones
+from ratifact.herramientas.tareas_avisos import _recordatorio_resuelve
 from ratifact.idioma import bloque_idioma
 from ratifact.rutas_temporales import primera_ruta_temporal
 from ratifact.integraciones import registro as _integraciones
@@ -100,6 +102,7 @@ def create_task(project: str, title: str, goal: str, acceptance_criteria: str, d
     "off" (empty = inherit from the project/global policy). Use "off" when the task touches security, is
     cross-cutting, or depends on diagnosing a cause the spec does not know yet. Stored in the task's frontmatter.
     The response adds the line of detected integrations (not written into the task).
+    The response warns of each code file in `files` with more than 500 lines on the main branch (created anyway).
     Idempotent: if a task with this title (ignoring case and spaces) was created in the last minutes AND is
     STILL 'todo', nothing new is created and the existing id is returned (with the /run-task command to repeat to
     the user). If that task already changed status (e.g. in_progress: it is running), a human or the coding agent
@@ -157,21 +160,9 @@ def create_task(project: str, title: str, goal: str, acceptance_criteria: str, d
             respuesta = (f"{id_} created · suggested branch {meta['branch']} · commit {sha}\nRun it with: /run-task {id_}"
                          + nota + (f"\n{linea}" if linea else ""))
             avisos = _avisos_decisiones(proyecto, decisiones_norm)
-            return respuesta + (f"\n{avisos}" if avisos else "")
+            grandes = _estructura.avisos_archivos_grandes(proyecto, repo, archivos)
+            return respuesta + (f"\n{avisos}" if avisos else "") + (f"\n{grandes}" if grandes else "")
     return _ejecutar(f)
-
-
-def _recordatorio_resuelve(proyecto: str, resuelve: str) -> str:
-    """Al integrar (ADR-027, P-016): los pendientes declarados en `resolves` que siguen abiertos, con qué hacer en cada
-    caso. Uno parcial dice cómo registrar lo que falta: una nota anexada al pendiente, o cerrarlo y abrir otro."""
-    abiertos = {r.id: r.ruta for r in _registros_en(proyecto, "P") if r.estado == "open"} if resuelve else {}
-    return "\n".join(
-        f"{i} (partial) is still open: record what remains — append a note to its file with "
-        f'update_document("{proyecto}", "{abiertos[i]}", "<what remains>", mode="append"), or close it with '
-        f'close_pending("{proyecto}", "{i}", ...) and add the remainder with add_pending("{proyecto}", ...)'
-        if parcial else
-        f'{i} is still open: close it with close_pending("{proyecto}", "{i}", ...) if it was resolved'
-        for i, parcial in _ids_resuelve(resuelve) if i in abiertos)
 
 
 @herramienta
@@ -196,6 +187,7 @@ def update_task(project: str, id: str, status: str, result: str = "", commit: st
     warning with a proposed corrected line when it can derive one (the status changes anyway). If the task is already
     in review and `result` is only a valid `Workers:` line, it replaces that line in the latest result block instead of
     adding a block. The routing also records the MCP client (`client=`).
+    With 'in_review', the response warns if `result` has no `Structure:` line (the status changes anyway).
     With 'merged', if the task declares `resolves`, the response reminds which pending items are still open (it
     never closes or modifies any)."""
     proyecto, estado, resultado = project, status, result
@@ -243,6 +235,8 @@ def update_task(project: str, id: str, status: str, result: str = "", commit: st
                 politica = (_delegacion.politica_de_routing(meta.get("routing", ""))
                             or _delegacion.efectiva(entrada, meta)[0])
                 guia = _delegacion.aviso_in_review(politica, resultado)
+            falta = _workers.aviso_structure(resultado) if nuevo == "in_review" and not correccion else ""
+            guia = f"{guia}\n{falta}" if guia and falta else guia or falta
             if nuevo in ("in_review", "failed") and not correccion:
                 tmp = primera_ruta_temporal(resultado)
                 aviso = tmp and (f"⚠ The result references temporary path {tmp}; keep the result self-contained "

@@ -75,7 +75,7 @@ def test_aviso_sin_explore_ni_skipped(srv, proyecto):
 @pytest.mark.parametrize("linea", [f"Workers: explore/haiku×1, {BASE}",
                                    f"Workers: {BASE}, skipped: explore — note: planned it"])
 def test_sin_aviso_con_explore_o_skipped(srv, proyecto, linea):
-    salida = _a_revision(srv, f"hecho\n{linea}")
+    salida = _a_revision(srv, f"hecho\n{linea}\nStructure: none")
     assert "skipped" not in salida and "⚠" not in salida
     assert _meta(proyecto["mem"])["status"] == "in_review"
 

@@ -226,7 +226,7 @@ def test_in_review_required_sin_workers_valida_avisa(srv, proyecto, resultado, f
 @pytest.mark.parametrize("resultado", [WORKERS_OK, "Workers: none — reason: una línea"])
 def test_in_review_required_con_workers_valida_no_avisa(srv, proyecto, resultado):
     _en_curso(srv)
-    salida = srv.update_task(project="demo", id="T-001", status="in_review", result=f"hecho\n{resultado}")
+    salida = srv.update_task(project="demo", id="T-001", status="in_review", result=f"hecho\n{resultado}\nStructure: none")
     assert re.fullmatch(r"T-001 → in_review · commit \S+", salida), salida
 
 
@@ -234,7 +234,7 @@ def test_in_review_required_con_workers_valida_no_avisa(srv, proyecto, resultado
 def test_in_review_sin_required_no_avisa(srv, proyecto, politica):
     srv.update_project(name="demo", delegation=politica)
     _en_curso(srv)
-    salida = srv.update_task(project="demo", id="T-001", status="in_review", result="hecho")
+    salida = srv.update_task(project="demo", id="T-001", status="in_review", result="hecho\nStructure: none")
     assert re.fullmatch(r"T-001 → in_review · commit \S+", salida), salida
 
 
@@ -331,3 +331,23 @@ def test_skill_y_docs_documentan_skipped_explore():
                  RAIZ_REPO / "LEEME.md", RAIZ_REPO / "docs" / "optional-integrations.md"):
         texto = ruta.read_text(encoding="utf-8")
         assert "skipped: explore" in texto and "skipped: explore — note:" in texto, ruta
+
+
+# ───────────────────────── revisión estructural en el bloque de delegación ─────────────────────────
+
+def test_bloque_required_pide_hallazgos_estructurales_del_verify(srv, proyecto):
+    bloque = _en_curso(srv)
+    bloque = bloque[bloque.index("Delegation (required"):]
+    assert "It also reports the structural findings of the diff according to the Verify section of /run-task" in bloque
+    assert "does not fail the task for them unless an acceptance criterion requires it" in bloque
+
+
+def test_bloque_suggested_sugiere_hallazgos_estructurales(srv, proyecto):
+    srv.update_project(name="demo", delegation="suggested")
+    salida = _en_curso(srv)
+    assert "the verify worker may also report structural findings of the diff (Verify section of /run-task)" in salida
+
+
+def test_bloque_off_sin_cambios_estructurales(srv, proyecto):
+    srv.update_project(name="demo", delegation="off")
+    assert "structural" not in _en_curso(srv)
