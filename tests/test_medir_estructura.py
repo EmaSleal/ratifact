@@ -331,3 +331,12 @@ def test_repos_desglose_por_extension(m, tmp_path):
     assert r["ext"][".sql"] == {"mas500": 1, "mas1000": 1, "anadidas": 1270, "a500": 70}
     texto = m.informe_repo(str(repo), r, 30, False)
     assert texto.index("  .sql:") < texto.index("  .py:")
+
+
+@pytest.mark.parametrize("cmd,esperado", [
+    ('R="a SENTINEL" mvn', "mvn"), ("FOO='p SENTINEL' cat x.py", "cat"),
+    ("A='x y' B=SENTINEL git status", "git"), ("'/SENTINEL/my tool' x", "?"), ("echo 'sin cerrar", "?"),
+])
+def test_token_bash_no_filtra_texto_entre_comillas(m, cmd, esperado):
+    tok = m.token_bash(cmd)
+    assert tok == esperado and "SENTINEL" not in tok

@@ -13,6 +13,7 @@ import json
 import math
 import os
 import re
+import shlex
 import statistics
 import subprocess
 import sys
@@ -203,7 +204,10 @@ def token_bash(comando) -> str:
         return "?"
     hubo_cd = False
     for seg in _segmentos(comando.strip()):
-        t = re.sub(r"^[\s({]+", "", seg).split()
+        try:
+            t = shlex.split(re.sub(r"^[\s({]+", "", seg), posix=True)     # quote-aware: no fragments of quoted text
+        except ValueError:
+            return "?"
         i = _primero(t)
         if i >= len(t):
             continue
