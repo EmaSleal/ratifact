@@ -56,7 +56,8 @@ MODULOS_RATIFACT = [
     "ratifact.integraciones.base", "ratifact.integraciones.codegraph", "ratifact.integraciones.gentle_ai",
     "ratifact.integraciones.engram", "ratifact.integraciones.registro", "ratifact.integraciones",
     "ratifact.herramientas.contexto_documentos", "ratifact.herramientas.decisiones",
-    "ratifact.herramientas.pendientes_sesiones", "ratifact.herramientas.tareas", "ratifact.herramientas.tareas_brief",
+    "ratifact.herramientas.pendientes_sesiones", "ratifact.estructura", "ratifact.herramientas.tareas_avisos",
+    "ratifact.herramientas.tareas", "ratifact.herramientas.tareas_brief",
     "ratifact.herramientas.proyectos",
     "ratifact.herramientas", "ratifact.prompts",
 ]

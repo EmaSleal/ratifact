@@ -80,7 +80,9 @@ def bloque(entrada: dict, tarea: dict | None = None) -> str:
                   "explored the task's files in this same session: then declare `skipped: explore` in Workers and "
                   "give the reason in `— note:`.",
                   f"- Implementation runs in write workers (model: {m['write']}).",
-                  f"- Verification runs in a verify worker that did not see the implementation (model: {m['verify']}).",
+                  f"- Verification runs in a verify worker that did not see the implementation (model: {m['verify']}). "
+                  "It also reports the structural findings of the diff according to the Verify section of /run-task; "
+                  "it does not fail the task for them unless an acceptance criterion requires it.",
                   "- Every brief carries the full task spec (criteria, amendments, out of scope), not a summary.",
                   "- If the verify model is not available (usage limit or API error), re-run the verification in a "
                   "new verify worker with another available model other than the writer's, declare its role/model in "
@@ -93,7 +95,8 @@ def bloque(entrada: dict, tarea: dict | None = None) -> str:
     elif politica == "suggested":
         lineas = [f"Delegation (suggested, set by {origen} policy): you may delegate exploration to an explore worker "
                   f"({m['explore']}), implementation to write workers ({m['write']}) and verification to a verify "
-                  f"worker that did not see the implementation ({m['verify']}). Report `Workers: <role>/<model>×<n>, "
+                  f"worker that did not see the implementation ({m['verify']}); the verify worker may also report structural "
+                  f"findings of the diff (Verify section of /run-task), without failing the task for them. Report `Workers: <role>/<model>×<n>, "
                   "…`, or `Workers: none — reason: <why>` if you did not delegate."]
     lineas += [f"⚠ {a}" for a in avisos]
     return "\n".join(lineas)

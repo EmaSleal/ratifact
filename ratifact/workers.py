@@ -169,6 +169,15 @@ def proponer_omision(linea: str) -> str:
     return f"Workers: {partes[0].rstrip()}, skipped: explore — note: " + (f"{nota}; <why>" if nota else "<why>")
 
 
+def aviso_structure(resultado: str) -> str:
+    """Aviso de update_task(..., "in_review") si el resultado no trae una línea `Structure:`; nunca rechaza."""
+    if any(l.lstrip().startswith("Structure:") for l in (resultado or "").splitlines()):
+        return ""
+    return ("⚠ The result has no `Structure:` line. Send it with update_task(project, id, \"in_review\", result=...): "
+            "`Structure: none` or `Structure: <n> finding(s) — <finding>; <finding>…` (structural review of the diff, "
+            "see the Verify section of /run-task). The status was changed anyway.")
+
+
 def aviso_in_review(politica: str, resultado: str) -> str:
     """Validación blanda de update_task(..., "in_review") (ADR-036 §5): aviso si la política era required y falta una
     línea Workers válida. Nunca rechaza la transición."""

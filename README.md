@@ -86,6 +86,12 @@ tree, and never copy production data or database dumps into temporary space. Bef
 delete only this session's task-created temporary copies and keep the result self-contained, with evidence in the result
 or repository rather than temporary-file references.
 
+`create_task` warns when a code file listed in `files` already has more than 500 lines on the main branch (the task is
+still created), so you decide whether to add a no-growth criterion or plan a refactor first. On verification,
+`/run-task` reports objective structural findings of the diff (large files that grew, functions over 80 lines,
+duplicated blocks) without failing the task for them, and the result declares them in a `Structure:` line;
+`update_task(..., "in_review")` warns if that line is missing.
+
 ## Codex
 
 Codex (CLI, IDE extension and desktop app) is a supported client: `ratifact install --apply` configures
