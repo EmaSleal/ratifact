@@ -351,3 +351,14 @@ def test_token_bash_no_filtra_texto_entre_comillas(m, cmd, esperado):
 def test_token_bash_sustituciones_y_flags(m, cmd, esperado):
     tok = m.token_bash(cmd)
     assert tok == esperado and "SENTINEL" not in tok
+
+
+@pytest.mark.parametrize("cmd,esperado", [
+    ("FOO=$(a)$(b SENTINEL) ls", "?"), ("FOO=${X:-SENTINEL x} ls", "?"), ("A=(SENTINEL x) ls", "?"),
+    ('FOO="$(echo SENTINEL)" ls', "ls"), ("FOO=${X:-y} ls", "ls"),
+    ("timeout --signal SENTINEL 5 ls", "ls"), ("timeout -k SENTINEL 5 ls", "ls"), ("timeout -s KILL 5 ls", "ls"),
+    ("timeout -s KILL SENTINEL ls", "?"), ("timeout 2.5s ./mvnw test", "./mvnw"), ("timeout SENTINEL", "?"),
+])
+def test_token_bash_valores_partidos_y_timeout(m, cmd, esperado):
+    tok = m.token_bash(cmd)
+    assert tok == esperado and "SENTINEL" not in tok

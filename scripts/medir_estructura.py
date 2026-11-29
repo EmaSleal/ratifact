@@ -182,8 +182,9 @@ def _primero(t: list[str]) -> int:
     while i < len(t):
         w = t[i]
         if re.match(r"^[A-Za-z_]\w*=", w):
-            if ("$(" in w and ")" not in w.split("$(", 1)[1]) or w.count("`") % 2:
-                raise ValueError("unclosed substitution in an assignment")
+            # a value split across words (unquoted $(a b), ${X:-a b}, (a b), `a b`) would leak a fragment: give up
+            if w.count("(") != w.count(")") or w.count("{") != w.count("}") or w.count("`") % 2:
+                raise ValueError("assignment value split across words")
             i += 1
         elif w in _PREFIJOS_SIMPLES:
             i += 1
@@ -197,8 +198,12 @@ def _primero(t: list[str]) -> int:
                 i += 2 if t[i] in ("--with", "--project", "--python", "--directory", "--extra", "-p", "-w") else 1
         elif w == "timeout":
             i += 1
-            while i < len(t) and (t[i].startswith("-") or re.match(r"^\d+[smhd]?$", t[i])):
+            while i < len(t) and t[i].startswith("-"):           # -s/-k/--signal/--kill-after take a value
+                i += 2 if t[i] in ("-s", "-k", "--signal", "--kill-after") else 1
+            if i < len(t) and re.match(r"^\d+(\.\d+)?[smhd]?$", t[i]):
                 i += 1
+            else:
+                raise ValueError("timeout without a duration")
         else:
             break
     return i
