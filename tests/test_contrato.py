@@ -111,7 +111,11 @@ def test_mapeo_de_nombres_completo_y_solo_dos_herramientas_nuevas():
 
 
 # Parámetros nuevos agregados después de la instantánea v0 (ya en inglés, sin nombre v0 que traducir).
-POSTERIORES_A_V0 = {"actualizar_proyecto": {"models", "delegation"}, "registrar_tarea": {"delegation"}}  # T-014, T-015
+POSTERIORES_A_V0 = {
+    "actualizar_proyecto": {"models", "delegation", "main_branch", "size_baseline"},
+    "registrar_proyecto": {"main_branch", "size_baseline"},
+    "registrar_tarea": {"delegation"},
+}  # T-014, T-015, T-035
 
 
 def test_ningun_nombre_ni_parametro_en_espanol_queda_expuesto():
@@ -136,7 +140,7 @@ def test_ningun_nombre_ni_parametro_en_espanol_queda_expuesto():
 #     from tests.test_contrato import sin_descripciones, serializar; \
 #     print(hashlib.sha256(serializar(sin_descripciones(json.load(sys.stdin))).encode()).hexdigest())"
 # (no depende de git al correr la prueba).
-SHA256_CONTRATO_MAIN_SIN_DESCRIPCIONES = "28bc6f89fb6e1f199c68729b46306702b1715b0558160c5fc3319028a59826c1"
+SHA256_CONTRATO_MAIN_SIN_DESCRIPCIONES = "47b757c072ccf6490d76f5491b8145f69b8918e65875c934059f6ce3ff9bcc95"
 
 
 def sin_descripciones(valor):

@@ -9,7 +9,8 @@ import re
 import subprocess
 from pathlib import Path
 
-from ratifact.config import _raiz
+from ratifact.config import _proyectos, _raiz
+from ratifact.linea_base import CLAVE_RAMA, opcion_repo, rama_principal
 
 UMBRAL_LINEAS = 500
 EXTENSIONES_CODIGO = frozenset({".py", ".java", ".kt", ".ts", ".tsx", ".js", ".jsx", ".vue", ".html", ".css",
@@ -41,17 +42,14 @@ def _lineas(datos: bytes) -> int:
 
 def _git(raiz: Path, *args: str) -> subprocess.CompletedProcess | None:
     try:
-        return subprocess.run(["git", "-C", str(raiz), *args], capture_output=True, timeout=20)
+        return subprocess.run(["git", "--no-optional-locks", "-C", str(raiz), *args],
+                              capture_output=True, timeout=20)
     except (OSError, subprocess.SubprocessError):
         return None
 
 
-def _rama_principal(raiz: Path) -> str | None:
-    for rama in RAMAS_PRINCIPALES:
-        r = _git(raiz, "rev-parse", "--verify", "--quiet", f"refs/heads/{rama}")
-        if r is not None and r.returncode == 0:
-            return rama
-    return None
+def _rama_principal(raiz: Path, configurada: str = "") -> str | None:
+    return rama_principal(raiz, configurada)
 
 
 def _contar(raiz: Path, rama: str | None, ruta: str) -> int | None:
@@ -73,7 +71,8 @@ def archivos_grandes(proyecto: str, repo: str, files: str) -> list[tuple[str, in
         if repo:
             raiz = raiz / repo
         raiz = raiz.resolve()
-        rama = _rama_principal(raiz)
+        cfg_rama = opcion_repo(_proyectos().get(proyecto, {}), CLAVE_RAMA, repo)
+        rama = _rama_principal(raiz, cfg_rama)
         grandes: list[tuple[str, int]] = []
         for ruta in _rutas(files):
             try:

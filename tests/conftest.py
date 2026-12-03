@@ -52,7 +52,7 @@ def entorno(tmp_path, monkeypatch):
 MODULOS_RATIFACT = [
     "ratifact.vocabulario", "ratifact.config", "ratifact.modelos", "ratifact.workers", "ratifact.delegacion", "ratifact.registros",
     "ratifact.catalogo", "ratifact.busqueda", "ratifact.listado", "ratifact.migracion_v2", "ratifact.esquema", "ratifact.plantillas",
-    "ratifact.app",
+    "ratifact.linea_base", "ratifact.proyectos_aux", "ratifact.app",
     "ratifact.integraciones.base", "ratifact.integraciones.codegraph", "ratifact.integraciones.gentle_ai",
     "ratifact.integraciones.engram", "ratifact.integraciones.registro", "ratifact.integraciones",
     "ratifact.herramientas.contexto_documentos", "ratifact.herramientas.decisiones",

@@ -190,3 +190,96 @@ def test_memoria_sigue_funcionando_si_la_ruta_del_codigo_desaparece(srv, proyect
 
     salida = srv.list_documents(project="demo")
     assert salida.startswith("ERROR:") and "does not exist" in salida.lower()
+
+
+# ───────────────────────── main_branch y size_baseline ─────────────────────────
+
+def test_actualizar_proyecto_main_branch_y_size_baseline_y_inherit(srv, proyecto, entorno):
+    ruta_config = Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"])
+    salida = srv.update_project(name="demo", main_branch="prod",
+                                size_baseline="src/test/resources/estructura/linea-base.tsv")
+    assert not salida.startswith("ERROR"), salida
+    assert "Updated block" not in salida
+    config = json.loads(ruta_config.read_text())
+    assert config["demo"]["main_branch"] == "prod"
+    assert config["demo"]["size_baseline"] == "src/test/resources/estructura/linea-base.tsv"
+
+    quita = srv.update_project(name="demo", main_branch="inherit", size_baseline="INHERIT")
+    assert not quita.startswith("ERROR"), quita
+    config = json.loads(ruta_config.read_text())
+    assert "main_branch" not in config["demo"] and "size_baseline" not in config["demo"]
+
+
+def test_actualizar_proyecto_rechaza_main_branch_y_size_baseline_invalidos(srv, proyecto, entorno):
+    ruta_config = Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"])
+    antes = ruta_config.read_text()
+
+    for rama in ("con espacios", "a..b", "/inicio", "fin/", "-guion", "rama~1", "rama^2",
+                 "rama:x", "rama?", "rama*", "rama.lock", "@"):
+        salida = srv.update_project(name="demo", main_branch=rama)
+        assert salida.startswith("ERROR:") and "main_branch" in salida, (rama, salida)
+
+    for ruta in ("/abs/base.tsv", "../base.tsv", "a/../b.tsv", "src/*.tsv",
+                 "src/base?.tsv", "src/[a].tsv", "~/base.tsv", "dir/"):
+        salida = srv.update_project(name="demo", size_baseline=ruta)
+        assert salida.startswith("ERROR:") and "size_baseline" in salida, (ruta, salida)
+
+    assert ruta_config.read_text() == antes
+
+
+def test_actualizar_proyecto_main_branch_y_size_baseline_multirepo(srv, entorno):
+    raiz = entorno["base"] / "multi_base"
+    crear_repo(raiz / "backend")
+    crear_repo(raiz / "app")       # sin archivos de pruebas reconocibles
+    srv.register_project(name="multi_base", path=str(raiz))
+    ruta_config = Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"])
+
+    # sin repo se rechaza
+    assert "give `repo`" in srv.update_project(name="multi_base", main_branch="prod")
+    assert "give `repo`" in srv.update_project(name="multi_base", size_baseline="base.tsv")
+    # repo inexistente se rechaza
+    assert "is not a repository" in srv.update_project(name="multi_base", repo="nada", main_branch="prod")
+
+    # con repo válido (incluso en `app`, sin pruebas reconocibles) NO dispara detección de pruebas ni bloque CLAUDE.md
+    s1 = srv.update_project(name="multi_base", repo="app", main_branch="prod", size_baseline="base.tsv")
+    assert not s1.startswith("ERROR"), s1
+    assert "Updated block" not in s1
+    s2 = srv.update_project(name="multi_base", repo="backend", main_branch="release/1")
+    assert not s2.startswith("ERROR"), s2
+    config = json.loads(ruta_config.read_text())
+    assert config["multi_base"]["main_branch"] == {"app": "prod", "backend": "release/1"}
+    assert config["multi_base"]["size_baseline"] == {"app": "base.tsv"}
+
+    # inherit quita solo ese repo; al vaciarse el dict, desaparece la clave
+    assert not srv.update_project(name="multi_base", repo="app", main_branch="inherit",
+                                  size_baseline="inherit").startswith("ERROR")
+    config = json.loads(ruta_config.read_text())
+    assert config["multi_base"]["main_branch"] == {"backend": "release/1"}
+    assert "size_baseline" not in config["multi_base"]
+
+    assert not srv.update_project(name="multi_base", repo="backend", main_branch="inherit").startswith("ERROR")
+    config = json.loads(ruta_config.read_text())
+    assert "main_branch" not in config["multi_base"]
+
+
+def test_register_project_acepta_main_branch_y_size_baseline(srv, entorno):
+    repo = crear_repo(entorno["base"] / "uno_base")
+    ruta_config = Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"])
+
+    # rechaza inválidos sin registrar nada
+    mal = srv.register_project(name="uno_base", path=str(repo), main_branch="con espacios")
+    assert mal.startswith("ERROR:") and "main_branch" in mal
+    assert not ruta_config.exists()
+
+    ok = srv.register_project(name="uno_base", path=str(repo), main_branch="prod", size_baseline="base.tsv")
+    assert not ok.startswith("ERROR"), ok
+    config = json.loads(ruta_config.read_text())
+    assert config["uno_base"]["main_branch"] == "prod"
+    assert config["uno_base"]["size_baseline"] == "base.tsv"
+
+    # en multi-repo, register_project rechaza main_branch/size_baseline con aviso claro
+    raiz = entorno["base"] / "multi_reg"
+    crear_repo(raiz / "a")
+    crear_repo(raiz / "b")
+    rech = srv.register_project(name="multi_reg", path=str(raiz), main_branch="prod")
+    assert rech.startswith("ERROR:") and "update_project" in rech

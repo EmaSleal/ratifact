@@ -1,5 +1,5 @@
 """Herramientas de alta y mantenimiento de proyectos: init_memory, project_instructions, register_project y
-update_project, con la detección del comando de pruebas."""
+update_project."""
 from __future__ import annotations
 
 import json
@@ -7,14 +7,17 @@ import re
 import subprocess
 from pathlib import Path
 
+from ratifact import delegacion as _delegacion
+from ratifact import linea_base as _linea_base
+from ratifact import modelos as _modelos
 from ratifact.app import _ejecutar, herramienta
 from ratifact.config import (BASE_PROYECTOS, CONFIG, MEM, ErrorMemoria, _clave_escritura, _es_repo, _mem,
                              _pista_nombre, _proyectos, _raiz, _repos, _repos_de, _sugerencia_nombre, _valor)
 from ratifact.esquema import ARCHIVO_ESQUEMA, IDIOMA_NUEVAS, _bloqueo, _escribir_esquema
-from ratifact import delegacion as _delegacion
-from ratifact import modelos as _modelos
 from ratifact.integraciones.registro import _parsear_integraciones
-from ratifact.plantillas import PLANTILLA_AGENTES, PLANTILLA_INSTRUCCIONES
+from ratifact.plantillas import PLANTILLA_AGENTES
+from ratifact.proyectos_aux import (_actualizar_opciones_repo, _actualizar_pruebas, _detectar_pruebas,
+                                    _detectar_pruebas_proyecto, _instrucciones, _linea_pruebas, _validar_ruta_proyecto)
 from ratifact.registros import _commit, _escribir_atomico, _regenerar_vistas
 from ratifact.vocabulario import CARPETAS_V1
 
@@ -47,67 +50,6 @@ def init_memory(project: str) -> str:
     return _ejecutar(f)
 
 
-# ───────────────────────── alta de proyectos ─────────────────────────
-
-
-def _detectar_pruebas(ruta: Path) -> str:
-    """Propone el comando de pruebas según los archivos del proyecto. Vacío si no reconoce nada."""
-    def hay(*nombres):
-        return any((ruta / n).exists() for n in nombres)
-    if hay("pom.xml"):
-        return "./mvnw test" if hay("mvnw") else "mvn test"
-    if hay("build.gradle", "build.gradle.kts"):
-        return "./gradlew test" if hay("gradlew") else "gradle test"
-    if hay("package.json"):
-        try:
-            if "test" not in json.loads((ruta / "package.json").read_text(encoding="utf-8")).get("scripts", {}):
-                return ""
-        except (ValueError, OSError):
-            return ""
-        return "pnpm test" if hay("pnpm-lock.yaml") else "yarn test" if hay("yarn.lock") else "npm test"
-    if hay("project.godot"):
-        runners = sorted(p.name for p in (ruta / "tests").glob("run_tests*.gd")) if hay("tests") else []
-        return " && ".join(f"godot --headless --path . -s res://tests/{r}" for r in runners)
-    if hay("Cargo.toml"):
-        return "cargo test"
-    if hay("go.mod"):
-        return "go test ./..."
-    if hay("pyproject.toml", "pytest.ini", "setup.cfg", "tests/conftest.py"):
-        return "uv run pytest -q" if hay("uv.lock") else "python -m pytest -q"
-    return ""
-
-
-def _detectar_pruebas_proyecto(raiz: Path) -> str | dict:
-    """Un comando para proyectos de un repo; un comando por repo en proyectos de varios repos."""
-    if _es_repo(raiz) or _detectar_pruebas(raiz):
-        return _detectar_pruebas(raiz)
-    subrepos = sorted(d for d in raiz.iterdir() if d.is_dir() and _es_repo(d)) if raiz.is_dir() else []
-    return {d.name: c for d in subrepos if (c := _detectar_pruebas(d))}
-
-
-def _linea_pruebas(proyecto: str) -> str:
-    cfg = _valor(_proyectos().get(proyecto, {}), "pruebas", "")
-    if isinstance(cfg, dict) and cfg:
-        return "\nTest commands per repository:\n" + "\n".join(f"- `{r}/`: `{c}`" for r, c in cfg.items())
-    return (f"\nTest command (from the repository root): `{cfg}`" if cfg
-            else "\nTest command: not configured (use update_project).")
-
-
-def _instrucciones(proyecto: str) -> str:
-    return (f"Instructions for project `{proyecto}`.\n\n"
-            "1) Paste this into the Claude project instructions (Claude Desktop / claude.ai):\n\n"
-            f"```\n{PLANTILLA_INSTRUCCIONES.format(proyecto=proyecto)}\n```\n\n"
-            "2) Add this to the repository's CLAUDE.md (Claude Code) and AGENTS.md (Pi, Codex)"
-            + (" — in a multi-repo project, in the root folder AND in each repo (Codex only reads AGENTS.md from the "
-               "git repo root downwards)" if _repos(proyecto) else "") + ":\n\n"
-            f"```\n{PLANTILLA_AGENTES.format(proyecto=proyecto)}{_linea_pruebas(proyecto)}\n```\n\n"
-            "3) Once per machine, so that the clients run the `ratifact` server and `/run-task` exists in every "
-            "project (Claude Desktop, Claude Code, Pi and Codex), run in a terminal:\n\n"
-            "```\nratifact install          # shows the plan\nratifact install --apply  # does it, with backups\n```\n"
-            "(It links the run-task skill from the installed package: the whole folder for Codex, which does not "
-            "follow a SKILL.md linked as a file.)")
-
-
 @herramienta
 def project_instructions(project: str) -> str:
     """Returns, ready to copy, the Claude project instructions and the CLAUDE.md/AGENTS.md block with the right
@@ -118,40 +60,24 @@ def project_instructions(project: str) -> str:
     return _ejecutar(f)
 
 
-def _validar_ruta_proyecto(ruta: str, mem: Path, alta: bool = False) -> Path:
-    """Valida una ruta de código candidata, para alta (registrar_proyecto) o corrección (actualizar_proyecto):
-    debe quedar dentro de la carpeta de proyectos, ser una carpeta existente, y no contener la memoria (ADR-010).
-    `alta=True` usa la redacción de registrar_proyecto para el choque con la memoria (todavía no hay memoria
-    elegida, se puede omitir `memoria`); `alta=False` (actualizar_proyecto) usa la redacción de corrección
-    (la memoria ya existe en otro lado y moverla no está soportado aquí)."""
-    r = Path(ruta).expanduser().resolve()
-    if r != BASE_PROYECTOS and BASE_PROYECTOS not in r.parents:
-        raise ErrorMemoria(f"The path must be inside {BASE_PROYECTOS}.")
-    if not r.is_dir():
-        raise ErrorMemoria(f"Folder {r} does not exist.")
-    if mem == r or r in mem.parents:
-        if alta:
-            raise ErrorMemoria("The memory cannot live inside the code repository "
-                               "(it would be committed and published with the code); "
-                               "omit `memory` to use .ratifact/<name>.")
-        raise ErrorMemoria("The memory cannot live inside the code repository "
-                           "(it would be committed and published with the code); "
-                           "choose another path (moving an existing project's memory is not supported here).")
-    return r
-
-
 @herramienta
-def register_project(name: str, path: str, memory: str = "", tests: str = "") -> str:
+def register_project(name: str, path: str, memory: str = "", tests: str = "",
+                     main_branch: str = "", size_baseline: str = "") -> str:
     """Registers a project: adds it to projects.json, initializes its memory (its own git repo) and returns the
     instructions to paste into Claude and into CLAUDE.md/AGENTS.md. `path`: the code folder (must exist inside the
     projects folder). `memory`: optional; by default <projects folder>/.ratifact/<name>, outside the code
     repository. `tests`: command to run the tests; if omitted it is detected (Maven, Gradle, npm/pnpm/yarn, Godot,
-    pytest, cargo, go). Only with the user's confirmation."""
+    pytest, cargo, go). `main_branch`: optional main branch name (defaults to trying main and master); valid git branch
+    name without spaces or '..'. `size_baseline`: optional repository-relative path to the size-ratchet baseline file
+    (no '..' or wildcards); in multi-repo projects set `main_branch` and `size_baseline` per repo with update_project.
+    Only with the user's confirmation."""
     nombre, ruta, memoria, pruebas = name, path, memory, tests
 
     def f():
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{1,40}", nombre):
             raise ErrorMemoria("Invalid name: lowercase letters, digits, '-' and '_' (2–41 characters).")
+        rama = _linea_base.validar_rama(main_branch) if main_branch.strip() else ""
+        base = _linea_base.validar_ruta_base(size_baseline) if size_baseline.strip() else ""
         proyectos = _proyectos() if CONFIG.exists() else {}
         if nombre in proyectos:
             raise ErrorMemoria(f"'{nombre}' is already registered. Use project_instructions('{nombre}').")
@@ -159,12 +85,20 @@ def register_project(name: str, path: str, memory: str = "", tests: str = "") ->
         if m != BASE_PROYECTOS and BASE_PROYECTOS not in m.parents:
             raise ErrorMemoria(f"The memory must be inside {BASE_PROYECTOS}.")
         r = _validar_ruta_proyecto(ruta, m, alta=True)
+        repos_r = _repos_de(r)
+        if repos_r and (rama or base):
+            raise ErrorMemoria(f"Multi-repo project ({', '.join(repos_r)}): set `main_branch` and `size_baseline` "
+                               "per repository with `update_project`.")
         anterior = CONFIG.read_text(encoding="utf-8") if CONFIG.exists() else None
-        # grafía de las claves: la de la primera entrada existente (español si el archivo está vacío)
         modelo = next(iter(proyectos.values()), {})
         valores = {"ruta": str(r), "memoria": str(m), "escritura": [MEM, "docs"],
                    "pruebas": pruebas.strip() or _detectar_pruebas_proyecto(r)}
-        proyectos[nombre] = {_clave_escritura(modelo, k): v for k, v in valores.items()}
+        entrada = {_clave_escritura(modelo, k): v for k, v in valores.items()}
+        if rama and rama != _linea_base.HEREDAR:
+            entrada[_linea_base.CLAVE_RAMA] = rama
+        if base and base != _linea_base.HEREDAR:
+            entrada[_linea_base.CLAVE_BASE] = base
+        proyectos[nombre] = entrada
         CONFIG.parent.mkdir(parents=True, exist_ok=True)
         _escribir_atomico(CONFIG, json.dumps(proyectos, indent=2, ensure_ascii=False) + "\n")
         resultado = init_memory(project=nombre)
@@ -188,10 +122,11 @@ def register_project(name: str, path: str, memory: str = "", tests: str = "") ->
 
 @herramienta
 def update_project(name: str, path: str = "", tests: str = "", repo: str = "", redetect: bool = False,
-                   integrations: str = "", models: str = "", delegation: str = "") -> str:
+                   integrations: str = "", models: str = "", delegation: str = "",
+                   main_branch: str = "", size_baseline: str = "") -> str:
     """Updates a project already registered in projects.json without editing it by hand. Give at least one of
-    `path`, `tests`, `repo`, `redetect=True`, `integrations`, `models` or `delegation`; with none, it returns an error and leaves the file
-    untouched.
+    `path`, `tests`, `repo`, `redetect=True`, `integrations`, `models`, `delegation`, `main_branch` or `size_baseline`;
+    with none, it returns an error and leaves the file untouched.
     `path`: new code folder, when it moved. Same checks as register_project (inside the projects folder, an
     existing folder, and not containing the project's memory, which must live outside the code repository).
     If the project is multi-repo and the stored `tests` keeps keys that are no longer repos under the new path, the
@@ -208,7 +143,11 @@ def update_project(name: str, path: str = "", tests: str = "", repo: str = "", r
     removes the project's exception for that role, which then uses the global one (or the session's model).
     `delegation`: the project's exception to the delegation policy (decided while planning; task > project >
     global): required | suggested | off; "inherit" removes it (the global policy in settings.json applies, default
-    required). A task can still override it."""
+    required). A task can still override it.
+    `main_branch`: main branch name used instead of trying main/master (valid git branch name without spaces or '..');
+    in multi-repo projects, `repo` says which repo it applies to. "inherit" removes it.
+    `size_baseline`: repository-relative path to the size-ratchet baseline file (no '..' or wildcards), compared on
+    `update_task(..., "in_review")`; in multi-repo projects, `repo` says which repo it applies to. "inherit" removes it."""
     nombre, ruta, pruebas, repositorio, redetectar, integraciones = name, path, tests, repo, redetect, integrations
     modelos = models
 
@@ -218,10 +157,12 @@ def update_project(name: str, path: str = "", tests: str = "", repo: str = "", r
             raise ErrorMemoria(f"Project '{nombre}' is not registered."
                                f"{_pista_nombre(_sugerencia_nombre(nombre, proyectos), proyectos)}")
         if not (ruta.strip() or pruebas.strip() or repositorio.strip() or redetectar or integraciones.strip()
-                or modelos.strip() or delegation.strip()):
+                or modelos.strip() or delegation.strip() or main_branch.strip() or size_baseline.strip()):
             raise ErrorMemoria("Nothing to update: give `path`, `tests`, `repo`, `redetect=True`, "
-                               "`integrations`, `models` or `delegation`.")
+                               "`integrations`, `models`, `delegation`, `main_branch` or `size_baseline`.")
         politica = _delegacion.validar_proyecto(delegation) if delegation.strip() else ""
+        rama = _linea_base.validar_rama(main_branch) if main_branch.strip() else ""
+        base = _linea_base.validar_ruta_base(size_baseline) if size_baseline.strip() else ""
         if redetectar and pruebas.strip():
             raise ErrorMemoria("`redetect` and `tests` are incompatible: asking to redetect the command and giving "
                                "it at the same time makes no sense; use one of them.")
@@ -235,32 +176,14 @@ def update_project(name: str, path: str = "", tests: str = "", repo: str = "", r
             proyectos[nombre][_clave_escritura(proyectos[nombre], "ruta")] = str(raiz)
             cambios.append(f"path: {anterior} → {raiz}")
 
-        if pruebas.strip() or repositorio.strip() or redetectar:
-            if raiz is None:
-                raiz = _raiz(nombre)
-            repos = _repos_de(raiz)
-            actual = _valor(proyectos[nombre], "pruebas", "")
-            repo = repositorio.strip()
-            if repo:
-                if repo not in repos:
-                    raise ErrorMemoria(f"'{repo}' is not a repository of the project. "
-                                       f"Available: {', '.join(repos) or '(none)'}")
-                cmd = pruebas.strip() or _detectar_pruebas(raiz / repo)
-                if not cmd:
-                    raise ErrorMemoria("Unrecognized repository type; give the command explicitly.")
-                nuevo = dict(actual) if isinstance(actual, dict) else {}
-                nuevo[repo] = cmd
-                descripcion = f"`{repo}/`: `{cmd}`"
-            else:
-                if repos and pruebas.strip():
-                    raise ErrorMemoria(f"Multi-repo project: give `repo` ({', '.join(repos)}).")
-                nuevo = pruebas.strip() or _detectar_pruebas_proyecto(raiz)
-                if not nuevo:
-                    raise ErrorMemoria("Unrecognized project type; give the command explicitly.")
-                descripcion = (", ".join(f"`{r}/`: `{c}`" for r, c in nuevo.items()) if isinstance(nuevo, dict)
-                               else f"`{nuevo}`")
-            proyectos[nombre][_clave_escritura(proyectos[nombre], "pruebas")] = nuevo
-            cambios.append(f"tests {descripcion}" + ("" if pruebas.strip() else " (detected)"))
+        quiere_pruebas = bool(pruebas.strip() or redetectar or (repositorio.strip() and not (rama or base)))
+        if quiere_pruebas:
+            raiz = raiz or _raiz(nombre)
+            cambios.append(_actualizar_pruebas(proyectos[nombre], raiz, pruebas, repositorio.strip()))
+
+        if rama or base:
+            raiz = raiz or _raiz(nombre)
+            cambios += _actualizar_opciones_repo(proyectos[nombre], raiz, repositorio.strip(), rama, base)
 
         if ruta.strip():
             pruebas_final = _valor(proyectos[nombre], "pruebas", "")
@@ -293,8 +216,8 @@ def update_project(name: str, path: str = "", tests: str = "", repo: str = "", r
 
         _escribir_atomico(CONFIG, json.dumps(proyectos, indent=2, ensure_ascii=False) + "\n")
         mensaje = f"'{nombre}' updated:\n" + "\n".join(f"- {c}" for c in cambios)
-        if pruebas.strip() or repositorio.strip() or redetectar:
+        if quiere_pruebas:
             mensaje += ("\n\nUpdated block for CLAUDE.md/AGENTS.md (replaces the previous one):\n\n"
-                       f"```\n{PLANTILLA_AGENTES.format(proyecto=nombre)}{_linea_pruebas(nombre)}\n```")
+                        f"```\n{PLANTILLA_AGENTES.format(proyecto=nombre)}{_linea_pruebas(nombre)}\n```")
         return mensaje
     return _ejecutar(f)

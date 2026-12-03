@@ -202,3 +202,44 @@ def test_description_de_update_task_menciona_structure(srv):
     import asyncio
     herramientas = asyncio.run(srv.mcp.list_tools())
     assert "`Structure:`" in next(t.description for t in herramientas if t.name == "update_task")
+
+
+# ───────────────────────── main_branch configurado ─────────────────────────
+
+def test_cuenta_en_main_branch_configurada_sin_tocar_el_arbol(srv, entorno):
+    repo = entorno["base"] / "erp_prod" / "codigo"
+    repo.mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "prod")
+    _escribir(repo, "big.py", 620)
+    _commit(repo, "en prod")
+    _git(repo, "checkout", "-q", "-b", "trabajo")
+    _escribir(repo, "big.py", 20)
+    _commit(repo, "achicado en trabajo")
+    _escribir(repo, "big.py", 15)            # cambio sin commit en el árbol de trabajo
+
+    assert not srv.register_project(name="erp_prod", path=str(repo)).startswith("ERROR")
+    assert not srv.update_project(name="erp_prod", main_branch="prod").startswith("ERROR")
+
+    salida = srv.create_task(project="erp_prod", title="Cambio", goal="o", acceptance_criteria="c", files="big.py")
+    assert AVISO.format(ruta="big.py", n=620) in salida
+    actual = subprocess.run(["git", "-C", str(repo), "branch", "--show-current"], capture_output=True, text=True)
+    assert actual.stdout.strip() == "trabajo"
+
+
+def test_main_branch_configurada_en_multirepo(srv, entorno):
+    raiz = entorno["base"] / "mono_prod"
+    back = raiz / "backend"
+    back.mkdir(parents=True)
+    _git(back, "init", "-q", "-b", "prod")
+    _escribir(back, "src/big.py", 610)
+    _commit(back, "en prod")
+    _git(back, "checkout", "-q", "-b", "dev")
+    _escribir(back, "src/big.py", 10)
+    _commit(back, "en dev")
+    crear_repo(raiz / "frontend")
+
+    assert not srv.register_project(name="mono_prod", path=str(raiz)).startswith("ERROR")
+    assert not srv.update_project(name="mono_prod", repo="backend", main_branch="prod").startswith("ERROR")
+    salida = srv.create_task(project="mono_prod", title="A", goal="o", acceptance_criteria="c",
+                             files="src/big.py", repo="backend")
+    assert AVISO.format(ruta="src/big.py", n=610) in salida
