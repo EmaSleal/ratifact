@@ -497,9 +497,14 @@
       "nombre": "read_task"
     },
     {
-      "descripcion": "Registers a project: adds it to projects.json, initializes its memory (its own git repo) and returns the\ninstructions to paste into Claude and into CLAUDE.md/AGENTS.md. `path`: the code folder (must exist inside the\nprojects folder). `memory`: optional; by default <projects folder>/.ratifact/<name>, outside the code\nrepository. `tests`: command to run the tests; if omitted it is detected (Maven, Gradle, npm/pnpm/yarn, Godot,\npytest, cargo, go). Only with the user's confirmation.",
+      "descripcion": "Registers a project: adds it to projects.json, initializes its memory (its own git repo) and returns the\ninstructions to paste into Claude and into CLAUDE.md/AGENTS.md. `path`: the code folder (must exist inside the\nprojects folder). `memory`: optional; by default <projects folder>/.ratifact/<name>, outside the code\nrepository. `tests`: command to run the tests; if omitted it is detected (Maven, Gradle, npm/pnpm/yarn, Godot,\npytest, cargo, go). `main_branch`: optional main branch name (defaults to trying main and master); valid git branch\nname without spaces or '..'. `size_baseline`: optional repository-relative path to the size-ratchet baseline file\n(no '..' or wildcards); in multi-repo projects set `main_branch` and `size_baseline` per repo with update_project.\nOnly with the user's confirmation.",
       "esquema_entrada": {
         "properties": {
+          "main_branch": {
+            "default": "",
+            "title": "Main Branch",
+            "type": "string"
+          },
           "memory": {
             "default": "",
             "title": "Memory",
@@ -511,6 +516,11 @@
           },
           "path": {
             "title": "Path",
+            "type": "string"
+          },
+          "size_baseline": {
+            "default": "",
+            "title": "Size Baseline",
             "type": "string"
           },
           "tests": {
@@ -733,7 +743,7 @@
       "nombre": "update_index"
     },
     {
-      "descripcion": "Updates a project already registered in projects.json without editing it by hand. Give at least one of\n`path`, `tests`, `repo`, `redetect=True`, `integrations`, `models` or `delegation`; with none, it returns an error and leaves the file\nuntouched.\n`path`: new code folder, when it moved. Same checks as register_project (inside the projects folder, an\nexisting folder, and not containing the project's memory, which must live outside the code repository).\nIf the project is multi-repo and the stored `tests` keeps keys that are no longer repos under the new path, the\nchange is applied anyway but the response lists them and suggests `redetect=True`.\n`tests`: command the coding agent uses to verify tasks (/run-task). In multi-repo projects, `repo` says which\nrepo it applies to.\n`redetect`: True to detect the command again from the project files instead of giving it with `tests` (both at\nonce are incompatible). In a single-repo project it redetects the whole command; in a multi-repo one it\nredetects all repos, or only `repo` if given.\n`integrations`: turns optional integrations of the project on or off, e.g. \"codegraph=off,gentle-ai=auto\"\n(values auto|off; default auto: used when detected). One turned off never appears in any response.\n`models`: the project's exceptions to the global models per role (settings.json next to projects.json), e.g.\n\"explore=haiku,write=sonnet\" (roles explore, write, verify; the value is the client's model name). \"inherit\"\nremoves the project's exception for that role, which then uses the global one (or the session's model).\n`delegation`: the project's exception to the delegation policy (decided while planning; task > project >\nglobal): required | suggested | off; \"inherit\" removes it (the global policy in settings.json applies, default\nrequired). A task can still override it.",
+      "descripcion": "Updates a project already registered in projects.json without editing it by hand. Give at least one of\n`path`, `tests`, `repo`, `redetect=True`, `integrations`, `models`, `delegation`, `main_branch` or `size_baseline`;\nwith none, it returns an error and leaves the file untouched.\n`path`: new code folder, when it moved. Same checks as register_project (inside the projects folder, an\nexisting folder, and not containing the project's memory, which must live outside the code repository).\nIf the project is multi-repo and the stored `tests` keeps keys that are no longer repos under the new path, the\nchange is applied anyway but the response lists them and suggests `redetect=True`.\n`tests`: command the coding agent uses to verify tasks (/run-task). In multi-repo projects, `repo` says which\nrepo it applies to.\n`redetect`: True to detect the command again from the project files instead of giving it with `tests` (both at\nonce are incompatible). In a single-repo project it redetects the whole command; in a multi-repo one it\nredetects all repos, or only `repo` if given.\n`integrations`: turns optional integrations of the project on or off, e.g. \"codegraph=off,gentle-ai=auto\"\n(values auto|off; default auto: used when detected). One turned off never appears in any response.\n`models`: the project's exceptions to the global models per role (settings.json next to projects.json), e.g.\n\"explore=haiku,write=sonnet\" (roles explore, write, verify; the value is the client's model name). \"inherit\"\nremoves the project's exception for that role, which then uses the global one (or the session's model).\n`delegation`: the project's exception to the delegation policy (decided while planning; task > project >\nglobal): required | suggested | off; \"inherit\" removes it (the global policy in settings.json applies, default\nrequired). A task can still override it.\n`main_branch`: main branch name used instead of trying main/master (valid git branch name without spaces or '..');\nin multi-repo projects, `repo` says which repo it applies to. \"inherit\" removes it.\n`size_baseline`: repository-relative path to the size-ratchet baseline file (no '..' or wildcards), compared on\n`update_task(..., \"in_review\")`; in multi-repo projects, `repo` says which repo it applies to. \"inherit\" removes it.",
       "esquema_entrada": {
         "properties": {
           "delegation": {
@@ -744,6 +754,11 @@
           "integrations": {
             "default": "",
             "title": "Integrations",
+            "type": "string"
+          },
+          "main_branch": {
+            "default": "",
+            "title": "Main Branch",
             "type": "string"
           },
           "models": {
@@ -770,6 +785,11 @@
             "title": "Repo",
             "type": "string"
           },
+          "size_baseline": {
+            "default": "",
+            "title": "Size Baseline",
+            "type": "string"
+          },
           "tests": {
             "default": "",
             "title": "Tests",
@@ -785,7 +805,7 @@
       "nombre": "update_project"
     },
     {
-      "descripcion": "Changes a task's status (todo, in_progress, in_review, failed, merged, discarded; the Spanish names pendiente,\nen_curso, en_revision, fallida, integrada, descartada are still accepted until 1.1). Stored in English.\n`result`: what was done, tests run and their summarized output, deviations from the spec.\n'merged' and 'discarded' only with the user's explicit confirmation.\nTo ask for corrections after reviewing a task use `request_changes`, not this status change.\nWith 'in_progress', the response brings the guidance of active integrations (execute, verify, close), computed at\nthat moment; it is conditional: follow it only if you have those tools. It is not written into the task.\nIt also brings a \"Model routing\" block when the user configured models per role (explore, write, verify), and\nthe \"Delegation\" block of the effective policy (task > project > global, default required): with\nrequired it is an instruction, with suggested a suggestion, with off there is none. The effective models and\npolicy are recorded in the task's frontmatter as `routing:` (overwritten on re-runs), together with the server\nbuild and the time of the transition.\nIf this server process is older than the installation on disk, 'in_progress' is refused without changing\nanything (restart the client and repeat it); every other status works and carries a warning.\nWith 'in_review' or 'failed', if `result` contains a temporary path (/tmp/, /var/tmp/, /private/tmp/ or a\n`scratchpad` segment), the response adds a warning to keep the result self-contained; the result is stored unchanged.\nWith 'in_review', if the policy was required and `result` has no valid `Workers:` line, the response carries a\nwarning with a proposed corrected line when it can derive one (the status changes anyway). If the task is already\nin review and `result` is only a valid `Workers:` line, it replaces that line in the latest result block instead of\nadding a block. The routing also records the MCP client (`client=`).\nWith 'in_review', the response warns if `result` has no `Structure:` line (the status changes anyway).\nWith 'merged', if the task declares `resolves`, the response reminds which pending items are still open (it\nnever closes or modifies any).",
+      "descripcion": "Changes a task's status (todo, in_progress, in_review, failed, merged, discarded; the Spanish names pendiente,\nen_curso, en_revision, fallida, integrada, descartada are still accepted until 1.1). Stored in English.\n`result`: what was done, tests run and their summarized output, deviations from the spec.\n'merged' and 'discarded' only with the user's explicit confirmation.\nTo ask for corrections after reviewing a task use `request_changes`, not this status change.\nWith 'in_progress', the response brings the guidance of active integrations (execute, verify, close), computed at\nthat moment; it is conditional: follow it only if you have those tools. It is not written into the task.\nIt also brings a \"Model routing\" block when the user configured models per role (explore, write, verify), and\nthe \"Delegation\" block of the effective policy (task > project > global, default required): with\nrequired it is an instruction, with suggested a suggestion, with off there is none. The effective models and\npolicy are recorded in the task's frontmatter as `routing:` (overwritten on re-runs), together with the server\nbuild and the time of the transition.\nIf this server process is older than the installation on disk, 'in_progress' is refused without changing\nanything (restart the client and repeat it); every other status works and carries a warning.\nWith 'in_review' or 'failed', if `result` contains a temporary path (/tmp/, /var/tmp/, /private/tmp/ or a\n`scratchpad` segment), the response adds a warning to keep the result self-contained; the result is stored unchanged.\nWith 'in_review', if the policy was required and `result` has no valid `Workers:` line, the response carries a\nwarning with a proposed corrected line when it can derive one (the status changes anyway). If the task is already\nin review and `result` is only a valid `Workers:` line, it replaces that line in the latest result block instead of\nadding a block. The routing also records the MCP client (`client=`).\nWith 'in_review', the response warns if `result` has no `Structure:` line (the status changes anyway).\nWith 'in_review', if `size_baseline` is configured on the project (or the task's repo), ratifact compares that\nfile via git between the main branch (`main_branch`, or main/master) and `commit` (or the task branch) without\ntouching the working tree, and appends a `Baseline:` summary line to the saved result block (unchanged, lowered\nonly, new file, missing, added/raised/lowered counts, or changed unparseable). If git fails or the folder is not\na git repo, the status still changes and the response warns instead of adding a line.\nWith 'merged', if the task declares `resolves`, the response reminds which pending items are still open (it\nnever closes or modifies any).",
       "esquema_entrada": {
         "properties": {
           "commit": {

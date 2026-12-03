@@ -7,17 +7,15 @@ import re
 from ratifact import build as _build
 from ratifact import delegacion as _delegacion
 from ratifact import estructura as _estructura
-from ratifact import modelos as _modelos
+from ratifact import linea_base as _linea_base
 from ratifact import workers as _workers
 from ratifact import registros as _registros  # _ahora se busca en su módulo: las pruebas la reemplazan ahí
 from ratifact.app import _ejecutar, herramienta
 from ratifact.catalogo import _registros_en
 from ratifact.config import ErrorMemoria, _mem, _proyectos, _repos, _valor
-from ratifact.esquema import _bloqueo, _idioma_contenido
+from ratifact.esquema import _bloqueo
 from ratifact.herramientas.decisiones_visibilidad import _avisos_decisiones
-from ratifact.herramientas.tareas_avisos import _recordatorio_resuelve
-from ratifact.idioma import bloque_idioma
-from ratifact.rutas_temporales import primera_ruta_temporal
+from ratifact.herramientas.tareas_avisos import _guia_update_task
 from ratifact.integraciones import registro as _integraciones
 from ratifact.registros import (_buscar_registro, _commit, _duplicado_reciente, _escribir_registro, _hoy,
                                 _ids_resuelve, _leer_registro, _mensaje_duplicado, _normalizar_id, _resumen_tareas,
@@ -188,6 +186,11 @@ def update_task(project: str, id: str, status: str, result: str = "", commit: st
     in review and `result` is only a valid `Workers:` line, it replaces that line in the latest result block instead of
     adding a block. The routing also records the MCP client (`client=`).
     With 'in_review', the response warns if `result` has no `Structure:` line (the status changes anyway).
+    With 'in_review', if `size_baseline` is configured on the project (or the task's repo), ratifact compares that
+    file via git between the main branch (`main_branch`, or main/master) and `commit` (or the task branch) without
+    touching the working tree, and appends a `Baseline:` summary line to the saved result block (unchanged, lowered
+    only, new file, missing, added/raised/lowered counts, or changed unparseable). If git fails or the folder is not
+    a git repo, the status still changes and the response warns instead of adding a line.
     With 'merged', if the task declares `resolves`, the response reminds which pending items are still open (it
     never closes or modifies any)."""
     proyecto, estado, resultado = project, status, result
@@ -220,30 +223,18 @@ def update_task(project: str, id: str, status: str, result: str = "", commit: st
                         correccion = _workers.corregir_workers(cuerpo, solo)
                     except ValueError:
                         pass
+            linea_base, aviso_base = ("", "")
+            if nuevo == "in_review" and not correccion:
+                linea_base, aviso_base = _linea_base.comparar_baseline(
+                    proyecto, meta.get("repo", ""), commit.strip(), meta.get("branch", ""))
             if correccion:
                 cuerpo = correccion[0]
-            elif resultado:
-                cuerpo = _anexar_resultado(cuerpo, f"### {_hoy()} · {nuevo}\n{resultado.strip()}")
+            elif resultado or linea_base:
+                bloque_texto = "\n".join(p for p in (resultado.strip(), linea_base) if p)
+                cuerpo = _anexar_resultado(cuerpo, f"### {_hoy()} · {nuevo}\n{bloque_texto}")
             _escribir_registro(ruta, meta, cuerpo)
             sha = _commit(proyecto, [ruta], f"{meta['id']} → {nuevo}")
-            guia = ""
-            if nuevo == "in_progress":
-                partes = (bloque_idioma(_idioma_contenido(_mem(proyecto))), _integraciones._guia_en_curso(proyecto),
-                          _modelos.bloque(entrada), _delegacion.bloque(entrada, meta))
-                guia = "\n\n".join(p for p in partes if p)
-            if nuevo == "in_review":   # also re-evaluated on a Workers-line-only correction
-                politica = (_delegacion.politica_de_routing(meta.get("routing", ""))
-                            or _delegacion.efectiva(entrada, meta)[0])
-                guia = _delegacion.aviso_in_review(politica, resultado)
-            falta = _workers.aviso_structure(resultado) if nuevo == "in_review" and not correccion else ""
-            guia = f"{guia}\n{falta}" if guia and falta else guia or falta
-            if nuevo in ("in_review", "failed") and not correccion:
-                tmp = primera_ruta_temporal(resultado)
-                aviso = tmp and (f"⚠ The result references temporary path {tmp}; keep the result self-contained "
-                                 "(evidence belongs in the result or repository, not temporary files).")
-                guia = f"{guia}\n{aviso}" if guia and aviso else guia or aviso
-            if nuevo == "merged":
-                guia = _recordatorio_resuelve(proyecto, meta.get("resolves", ""))
+            guia = _guia_update_task(proyecto, entrada, meta, nuevo, resultado, correccion, aviso_base)
             nota = ""
             if correccion:
                 nota = (" · Workers line replaced in the latest result block" if correccion[1]

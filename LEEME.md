@@ -84,7 +84,7 @@ Recomendado: marcar `register_project` como "requiere aprobación" igual que `ac
 
 ### Actualizar un proyecto ya registrado
 
-`update_project(name, path="", tests="", repo="", redetect=False, integrations="", models="", delegation="")` corrige projects.json sin
+`update_project(name, path="", tests="", repo="", redetect=False, integrations="", models="", delegation="", main_branch="", size_baseline="")` corrige projects.json sin
 editarlo a mano; reemplaza a la antigua `configurar_pruebas` (eliminada). Indique al menos uno de estos campos
 (sin ninguno, la herramienta falla y no toca el archivo):
 - `path`: nueva carpeta del código, cuando el proyecto se movió. Mismas validaciones que `register_project`
@@ -110,6 +110,12 @@ editarlo a mano; reemplaza a la antigua `configurar_pruebas` (eliminada). Indiqu
   `explore`, `write`, `verify`; el valor es el nombre de modelo del cliente, texto libre). `inherit` en un rol quita
   la excepción de ese rol, que vuelve a usar el global. Un rol desconocido o un valor vacío se rechazan listando los
   roles válidos. Se guarda en la entrada del proyecto en `projects.json` bajo `"models"`.
+- `main_branch`: rama principal del repositorio en lugar de probar `main` y `master` (nombre de rama git válido, sin
+  espacios ni `..`). En proyectos de varios repositorios se aplica al indicado en `repo`. `"inherit"` lo quita.
+  También aceptado por `register_project` en proyectos de un solo repositorio.
+- `size_baseline`: ruta relativa al repositorio del archivo de línea base del trinquete de tamaño (sin `..` ni
+  comodines). En proyectos de varios repositorios se aplica a `repo`. `"inherit"` lo quita. También aceptado por
+  `register_project` en proyectos de un solo repositorio.
 
 ### Modelos por rol (`settings.json`)
 
@@ -267,11 +273,20 @@ Flujo: en Claude Desktop se acuerda un cambio y se registra con `create_task` �
 en Claude Code, dentro del repositorio, se ejecuta `/run-task T-NNN` (que empieza con `read_task`) → Claude Code crea la rama, implementa, corre las pruebas
 del proyecto ("How to verify") y deja la tarea `in_review` (o `failed`) con el resultado → usted revisa la rama e integra.
 
-`create_task` avisa cuando un archivo de código listado en `files` ya tiene más de 500 líneas en la rama principal (la
-tarea se crea igual), para decidir con el usuario entre un criterio de no crecimiento o un refactor previo. Al verificar,
-`/run-task` reporta hallazgos estructurales objetivos del diff (archivos grandes que crecieron, funciones de más de 80
-líneas, bloques duplicados) sin fallar la tarea por ellos, y el resultado los declara en una línea `Structure:`;
-`update_task(..., "in_review")` avisa si falta esa línea.
+`create_task` avisa cuando un archivo de código listado en `files` ya tiene más de 500 líneas en la rama principal
+(`main_branch` si está configurado, o `main`/`master`; la tarea se crea igual), para decidir con el usuario entre un
+criterio de no crecimiento o un refactor previo. Al verificar, `/run-task` reporta hallazgos estructurales objetivos
+del diff (archivos grandes que crecieron, funciones de más de 80 líneas, bloques duplicados) sin fallar la tarea por
+ellos, y el resultado los declara en una línea `Structure:`; `update_task(..., "in_review")` avisa si falta esa línea.
+
+Si el proyecto (o el repositorio de la tarea) tiene `size_baseline`, `update_task(..., "in_review")` lee el archivo con
+git en la rama principal (`main_branch` o `main`/`master`) y en el commit de la tarea (`commit`; si se omite, la rama
+de la tarea) sin tocar el árbol de trabajo, y agrega al bloque de resultado guardado una línea `Baseline:` con una de
+estas formas: `Baseline: unchanged`, `Baseline: lowered only (<k>)`, `Baseline: new file (<n> rows)`,
+`Baseline: missing`, `Baseline: <n> row(s) added (<ruta> <valor>; …); <m> value(s) raised (<ruta> <antes>→<después>; …); <k> lowered/removed`
+(omitiendo las partes en cero) o `Baseline: changed, unparseable (+<a>/-<b> lines)` si alguna fila no tiene formato
+`ruta<TAB>entero` (se ignoran líneas vacías y las que empiezan con `#`). El estado cambia siempre; si git falla o la
+carpeta no es un repositorio, no se agrega la línea y la respuesta avisa.
 
 Instalación del comando: una sola vez por equipo, con los enlaces globales de la sección 12 (no se copia por repositorio).
 Claude Code debe tener el MCP registrado (sección 2) para leer y actualizar la tarea.
@@ -533,9 +548,12 @@ vive en `ratifact/`; ningún módulo supera 300 líneas y no hay importaciones c
 | `ratifact/herramientas/contexto_documentos.py` | `list_projects`, `get_context`, `search`, `list_documents`, `read_document`, `create_document`, `update_document`, `update_index`. |
 | `ratifact/herramientas/decisiones.py` | `propose_decision`, `accept_decision`, `accept_decisions`, `review_proposals`, `decide_proposals`, `reject_decision`, `supersede_decision`. |
 | `ratifact/herramientas/pendientes_sesiones.py` | `add_pending`, `close_pending`, `log_session`. |
-| `ratifact/herramientas/tareas.py` | `create_task`, `update_task`, `request_changes`, `list_tasks` (y `_comando_pruebas`). |
+| `ratifact/estructura.py` | Aviso de archivos de código de más de 500 líneas en `create_task` leyendo la rama principal con git sin tocar el árbol de trabajo. |
+| `ratifact/linea_base.py` | Validación y lectura de `main_branch`/`size_baseline` por proyecto o repositorio, y comparación de línea base para `update_task(..., "in_review")`. |
+| `ratifact/proyectos_aux.py` | Ayudantes de alta y actualización de proyectos: detección del comando de pruebas, instrucciones y validación de rutas. |
+| `ratifact/herramientas/tareas.py`, `ratifact/herramientas/tareas_avisos.py` | `create_task`, `update_task`, `request_changes`, `list_tasks` (`_comando_pruebas`), guías y avisos de transición de tareas. |
 | `ratifact/herramientas/tareas_brief.py` | `amend_task` y `read_task`. |
-| `ratifact/herramientas/proyectos.py` | `init_memory`, `project_instructions`, `register_project`, `update_project` y la detección del comando de pruebas. |
+| `ratifact/herramientas/proyectos.py` | `init_memory`, `project_instructions`, `register_project`, `update_project`. |
 
 `tests/contrato_herramientas.json` es la instantánea del contrato MCP (nombre, descripción y esquema de cada
 herramienta y prompt); `tests/test_contrato.py` falla si cambia. Para regenerarla a propósito (descripciones normalizadas con `inspect.cleandoc` y formato fijo, así que
