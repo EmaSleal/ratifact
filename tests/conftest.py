@@ -110,3 +110,90 @@ def proyecto_v1(proyecto):
     from memoria_v1 import crear_memoria_v1
     shutil.rmtree(proyecto["mem"])
     return {**proyecto, "foto": crear_memoria_v1(proyecto["mem"])}
+
+
+# ───────────────────────── hermeticidad: procesos vivos y espacio temporal de Claude Code (T-036) ─────────────────
+# La suite no debe depender de lo que corra en la máquina (servidores `ratifact serve` vivos) ni de lo que haya en
+# /tmp/claude-<uid>. Cada prueba arranca sin procesos vivos y con un espacio temporal vacío propio.
+#
+# Declarar el listado REAL de procesos: una prueba que de verdad quiere leerlos pide el fixture `procesos_reales` (en
+# la firma: no añade líneas) o la marca `@pytest.mark.procesos_reales`. Sin declararlo, llegar al lector real
+# (`procesos._correr_ps`, `procesos.procesos_vivos(PAQUETE)`, `instalacion.procesos_servidor()` o con Path("/proc"))
+# falla con un mensaje que lo explica. Las llamadas simuladas (`correr=`, `proc=`, `vivos=`, `procesos=`) no se tocan.
+
+MENSAJE_PROCESOS_REALES = (
+    "Esta prueba llegó al listado REAL de procesos ({lector}) sin declararlo: la suite debe ser hermética. Simule el "
+    "listado (correr=, proc=, vivos= o procesos=) o, si de verdad necesita leer los procesos de la máquina, declárelo "
+    "pidiendo el fixture `procesos_reales` o con @pytest.mark.procesos_reales (ver tests/conftest.py)."
+)
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "procesos_reales: la prueba declara que lee el listado real de procesos")
+
+
+@pytest.fixture
+def procesos_reales():
+    """Declaración explícita: la prueba que lo pide (o lleva @pytest.mark.procesos_reales) lee procesos reales."""
+
+
+class _SubprocessGuardado:
+    """Proxy de `subprocess` para un módulo de ratifact: `run` de un listado `ps` falla; lo demás (git, etc.) pasa."""
+
+    def __init__(self, real):
+        self._real = real
+
+    def run(self, args, *a, **k):
+        if isinstance(args, (list, tuple)) and args and args[0] == "ps":
+            pytest.fail(MENSAJE_PROCESOS_REALES.format(lector="`ps`"), pytrace=False)
+        return self._real.run(args, *a, **k)
+
+    def __getattr__(self, nombre):
+        return getattr(self._real, nombre)
+
+
+class _ProcesosSinVivos:
+    """Proxy del módulo `procesos` dentro de doctor_vivos: ningún proceso vivo; el resto del módulo es el real."""
+
+    def __init__(self, real):
+        self._real = real
+
+    def procesos_vivos(self, *a, **k):
+        return []
+
+    def __getattr__(self, nombre):
+        return getattr(self._real, nombre)
+
+
+@pytest.fixture(autouse=True)
+def sin_procesos_reales(request, monkeypatch):
+    """Sin declarar `procesos_reales`: doctor/upgrade/instalar y doctor_vivos ven cero procesos vivos, y cualquier
+    lectura real directa (ps, /proc) falla con MENSAJE_PROCESOS_REALES. Todo se restaura con monkeypatch."""
+    if "procesos_reales" in request.fixturenames or request.node.get_closest_marker("procesos_reales"):
+        return
+    from ratifact import doctor, doctor_vivos, instalacion, instalar, procesos, upgrade
+    monkeypatch.setattr(procesos, "subprocess", _SubprocessGuardado(procesos.subprocess))
+    monkeypatch.setattr(instalacion, "subprocess", _SubprocessGuardado(instalacion.subprocess))
+    monkeypatch.setattr(doctor_vivos, "procesos", _ProcesosSinVivos(procesos))
+    iterdir = Path.iterdir
+
+    def iterdir_guardado(self, *a, **k):
+        if str(self) == "/proc":
+            pytest.fail(MENSAJE_PROCESOS_REALES.format(lector="/proc"), pytrace=False)
+        return iterdir(self, *a, **k)
+
+    monkeypatch.setattr(Path, "iterdir", iterdir_guardado)
+    real = instalacion.procesos_servidor
+    for modulo in (doctor, upgrade, instalar):               # defaults ligados al definir: se reasignan
+        for fn in vars(modulo).values():
+            if getattr(fn, "__module__", None) == modulo.__name__ and getattr(fn, "__defaults__", None):
+                monkeypatch.setattr(fn, "__defaults__", tuple((lambda: []) if d is real else d for d in fn.__defaults__))
+
+
+@pytest.fixture(autouse=True)
+def espacio_temporal_vacio(tmp_path_factory, monkeypatch):
+    """El doctor no lee el espacio temporal real de Claude Code (/tmp/claude-<uid>): apunta a una carpeta vacía propia.
+    Las pruebas que fijan RATIFACT_CLAUDE_CODE_TEMP o pasan su raíz lo siguen haciendo igual."""
+    vacia = tmp_path_factory.mktemp("claude-temp-vacio")
+    monkeypatch.setenv("RATIFACT_CLAUDE_CODE_TEMP", str(vacia))
+    return vacia
