@@ -37,6 +37,11 @@ def test_claude_code_tmpdir(monkeypatch):
     assert temp_doctor.resolver_base() == (Path(f"/x/claude-{UID}"), "CLAUDE_CODE_TMPDIR")
 
 
+def test_claude_code_tmpdir_gana_a_tmpdir_en_linux(monkeypatch):
+    _entorno(monkeypatch, CLAUDE_CODE_TMPDIR="/x", TMPDIR="/y")
+    assert temp_doctor.resolver_base() == (Path(f"/x/claude-{UID}"), "CLAUDE_CODE_TMPDIR")
+
+
 def test_tmpdir_en_linux(monkeypatch):
     _entorno(monkeypatch, TMPDIR="/y")
     assert temp_doctor.resolver_base() == (Path(f"/y/claude-{UID}"), "TMPDIR")
