@@ -72,7 +72,7 @@ def test_descripciones_normalizadas_al_registrar(srv):
     el mismo texto en Python 3.10 a 3.14."""
     import inspect
     herramientas = asyncio.run(srv.mcp.list_tools())
-    assert len(herramientas) == 29
+    assert len(herramientas) == 31
     for t in herramientas:
         assert t.description and t.description == inspect.cleandoc(t.description), t.name
         assert "\n    " not in t.description, t.name
@@ -102,11 +102,13 @@ def test_mapeo_de_nombres_completo_y_herramientas_nuevas():
     viejo, nuevo = _cargar(INSTANTANEA_V0), _cargar(INSTANTANEA)
     viejas = [h["nombre"] for h in viejo["herramientas"]]
     nuevas = {h["nombre"] for h in nuevo["herramientas"]}
-    assert len(viejas) == 26 and len(nuevas) == 29
+    assert len(viejas) == 26 and len(nuevas) == 31
     destinos = [HERRAMIENTAS_V0[v] for v in viejas]                  # KeyError = herramienta vieja sin mapeo
     assert len(set(destinos)) == len(destinos) == 26                 # cada una a exactamente una nueva, sin choques
     assert set(destinos) <= nuevas
-    assert nuevas - set(destinos) == set(HERRAMIENTAS_NUEVAS) == {"amend_task", "read_task", "classify_pending"}
+    assert nuevas - set(destinos) == set(HERRAMIENTAS_NUEVAS) == {
+        "amend_task", "read_task", "classify_pending", "add_objective", "close_objective"
+    }
     assert {PROMPTS_V0[p["nombre"]] for p in viejo["prompts"]} == {p["nombre"] for p in nuevo["prompts"]}
 
 
@@ -115,8 +117,8 @@ POSTERIORES_A_V0 = {
     "actualizar_proyecto": {"models", "delegation", "main_branch", "size_baseline"},
     "registrar_pendiente": {"kind", "next"},
     "registrar_proyecto": {"main_branch", "size_baseline"},
-    "registrar_tarea": {"delegation"},
-}  # T-014, T-015, T-035, T-037
+    "registrar_tarea": {"delegation", "objective"},
+}  # T-014, T-015, T-035, T-037, T-041
 
 
 def test_ningun_nombre_ni_parametro_en_espanol_queda_expuesto():
@@ -141,7 +143,7 @@ def test_ningun_nombre_ni_parametro_en_espanol_queda_expuesto():
 #     from tests.test_contrato import sin_descripciones, serializar; \
 #     print(hashlib.sha256(serializar(sin_descripciones(json.load(sys.stdin))).encode()).hexdigest())"
 # (no depende de git al correr la prueba).
-SHA256_CONTRATO_MAIN_SIN_DESCRIPCIONES = "4317fc4efcbb7f215363fd9a0554c4717010af683ca60194933344d569a3e085"
+SHA256_CONTRATO_MAIN_SIN_DESCRIPCIONES = "46f62bde7117ce75bc21365dd22ae0b42342b090356c0886541104c1d08cf740"
 
 
 def sin_descripciones(valor):
@@ -161,4 +163,4 @@ def test_contrato_sin_descripciones_identico_a_main():
     datos = json.loads(INSTANTANEA.read_text(encoding="utf-8"))
     canonico = serializar(sin_descripciones(datos))
     assert hashlib.sha256(canonico.encode("utf-8")).hexdigest() == SHA256_CONTRATO_MAIN_SIN_DESCRIPCIONES
-    assert len(datos["herramientas"]) == 29
+    assert len(datos["herramientas"]) == 31

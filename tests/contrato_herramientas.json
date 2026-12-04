@@ -58,6 +58,43 @@
       "nombre": "accept_decisions"
     },
     {
+      "descripcion": "Records a measurable project objective in .project/objectives/ (status 'active').\nCall this ONLY when the user explicitly asks to set an objective, with the user's literal words in `user_quote`\n— never on the agent's own initiative.\n`metric`: concrete, verifiable measure of success (non-empty, e.g. a target threshold, count, or observable\noutcome). `title`, `metric`, and `user_quote` are all required and non-empty.\nAt most 5 objectives can be active at the same time; trying to add a 6th fails and lists the 5 active ones (closed\nobjectives do not count).\nIdempotent: if an objective with this title (ignoring case and spaces) was created in the last minutes AND is\nSTILL 'active', nothing new is created and the existing id is returned.",
+      "esquema_entrada": {
+        "properties": {
+          "context": {
+            "title": "Context",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "user_quote": {
+            "title": "User Quote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "title",
+          "metric",
+          "context",
+          "user_quote"
+        ],
+        "title": "add_objectiveArguments",
+        "type": "object"
+      },
+      "nombre": "add_objective"
+    },
+    {
       "descripcion": "Records an open question or unresolved topic with a required GTD classification (`kind` and `next`).\nValid `kind` values and what goes in `next`:\n- `actionable`: concrete next action to take (non-empty).\n- `waiting`: what or whom we are waiting for (non-empty); optionally end with `review: YYYY-MM-DD` to store a\n  review date and flag it when overdue.\n- `incubated`: target version (e.g. `1.1`), or empty string for no target version.\nIdempotent: if a pending item with this topic (ignoring case and spaces) was created in the last minutes AND is\nSTILL 'open', nothing new is created and the existing id is returned. If that item was already closed, a human\nalready intervened, so a new one is recorded.",
       "esquema_entrada": {
         "properties": {
@@ -169,6 +206,38 @@
       "nombre": "classify_pending"
     },
     {
+      "descripcion": "Closes an active project objective. `status`: 'achieved' or 'dropped'. `resolution`: non-empty explanation of\nthe outcome or why it was dropped (stored in the record body). Closed objectives cannot be reopened.",
+      "esquema_entrada": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "resolution": {
+            "title": "Resolution",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "id",
+          "status",
+          "resolution"
+        ],
+        "title": "close_objectiveArguments",
+        "type": "object"
+      },
+      "nombre": "close_objective"
+    },
+    {
       "descripcion": "Closes a pending item (status 'closed'). If the resolution produced a decision, give its decision_id.",
       "esquema_entrada": {
         "properties": {
@@ -233,7 +302,7 @@
       "nombre": "create_document"
     },
     {
-      "descripcion": "Creates a work specification for the coding agent in .project/tasks/T-NNN.md (status 'todo').\nIn multi-repo projects, `repo` (required) is the folder where the work happens; in single-repo projects it is\nignored (the response says so).\nIt must be self-contained: the coding agent runs it without this chat. `acceptance_criteria`: a verifiable list\n(tests that must pass, observable behavior). `decisions`: applicable ADR ids; non-accepted decisions are identified\nin the response without preventing task creation. `files`: paths likely to be\ntouched. The user runs it with /run-task T-NNN.\n`resolves`: pending items the task resolves, comma-separated, each optionally with \"(partial)\" (e.g.\n\"P-036, P-037 (partial)\"); they must exist and be open. Stored in the task (\"Resolves\" section); when the task is\nmerged, update_task reminds which ones are still open. It never closes pending items.\n`delegation`: the task's exception to the delegation policy, decided while planning: \"required\" or\n\"off\" (empty = inherit from the project/global policy). Use \"off\" when the task touches security, is\ncross-cutting, or depends on diagnosing a cause the spec does not know yet. Stored in the task's frontmatter.\nThe response adds the line of detected integrations (not written into the task).\nThe response warns of each code file in `files` with more than 500 lines on the main branch (created anyway).\nIdempotent: if a task with this title (ignoring case and spaces) was created in the last minutes AND is\nSTILL 'todo', nothing new is created and the existing id is returned (with the /run-task command to repeat to\nthe user). If that task already changed status (e.g. in_progress: it is running), a human or the coding agent\nalready intervened, so a new task is recorded.",
+      "descripcion": "Creates a work specification for the coding agent in .project/tasks/T-NNN.md (status 'todo').\nIn multi-repo projects, `repo` (required) is the folder where the work happens; in single-repo projects it is\nignored (the response says so).\nIt must be self-contained: the coding agent runs it without this chat. `acceptance_criteria`: a verifiable list\n(tests that must pass, observable behavior). `decisions`: applicable ADR ids; non-accepted decisions are identified\nin the response without preventing task creation. `files`: paths likely to be\ntouched. The user runs it with /run-task T-NNN.\n`resolves`: pending items the task resolves, comma-separated, each optionally with \"(partial)\" (e.g.\n\"P-036, P-037 (partial)\"); they must exist and be open. Stored in the task (\"Resolves\" section); when the task is\nmerged, update_task reminds which ones are still open. It never closes pending items.\n`delegation`: the task's exception to the delegation policy, decided while planning: \"required\" or\n\"off\" (empty = inherit from the project/global policy). Use \"off\" when the task touches security, is\ncross-cutting, or depends on diagnosing a cause the spec does not know yet. Stored in the task's frontmatter.\n`objective`: optional id of an active project objective (e.g. \"OBJ-1\") this task serves; stored in frontmatter.\nThe response adds the line of detected integrations (not written into the task).\nThe response warns of each code file in `files` with more than 500 lines on the main branch (created anyway).\nIdempotent: if a task with this title (ignoring case and spaces) was created in the last minutes AND is\nSTILL 'todo', nothing new is created and the existing id is returned (with the /run-task command to repeat to\nthe user). If that task already changed status (e.g. in_progress: it is running), a human or the coding agent\nalready intervened, so a new task is recorded.",
       "esquema_entrada": {
         "properties": {
           "acceptance_criteria": {
@@ -262,6 +331,11 @@
           "notes": {
             "default": "",
             "title": "Notes",
+            "type": "string"
+          },
+          "objective": {
+            "default": "",
+            "title": "Objective",
             "type": "string"
           },
           "out_of_scope": {
@@ -317,7 +391,7 @@
       "nombre": "decide_proposals"
     },
     {
-      "descripcion": "Start of a chat: returns INDEX.md and the open items grouped by class (actionable and waiting with their next\nstep, incubated as counts per target version, unclassified with date; read the detail with read_document). Call it\nbefore answering.\nThe first line is `ratifact <build>` (version + content hash of the running server). Below it, a ⚠ line when\nthis server process is older than the installation on disk (restart the client) or when the local source it was\ninstalled from is newer than the installation (reinstall).\nProposed decisions are listed with their age and oldest items are flagged for a small decision batch.\nAt the end, if optional integrations are active (codegraph, gentle-ai, engram…), one line listing them and their\nplanning guidance; that guidance is conditional: follow it only if you have their tools.",
+      "descripcion": "Start of a chat: returns INDEX.md, active objectives (if any) and the open items grouped by class (actionable\nand waiting with their next step, incubated as counts per target version, unclassified with date; read the detail\nwith read_document). Call it before answering.\nThe first line is `ratifact <build>` (version + content hash of the running server). Below it, a ⚠ line when\nthis server process is older than the installation on disk (restart the client) or when the local source it was\ninstalled from is newer than the installation (reinstall).\nProposed decisions are listed with their age and oldest items are flagged for a small decision batch.\nAt the end, if optional integrations are active (codegraph, gentle-ai, engram…), one line listing them and their\nplanning guidance; that guidance is conditional: follow it only if you have their tools.",
       "esquema_entrada": {
         "properties": {
           "project": {
@@ -351,7 +425,7 @@
       "nombre": "init_memory"
     },
     {
-      "descripcion": "Lists files (with size) under a project folder.\nIn .project/decisions, pending and tasks it lists one record per line: \"ID · status · title\" (title cut at 100\ncharacters with \"…\", no path; pass the ID to read_document). Other files in those folders show path and size.\nA path with a v1 folder (.project/tareas, decisiones, pendientes, sesiones) is translated and flagged.\nIf the full listing is too large, it is summarized by levels: unexpanded folders with their file count\n(\"module/ (38 files)\"); ask for a more specific `folder` to see the detail.",
+      "descripcion": "Lists files (with size) under a project folder.\nIn .project/decisions, objectives, pending and tasks it lists one record per line: \"ID · status · title\" (title cut at 100\ncharacters with \"…\", no path; pass the ID to read_document). Other files in those folders show path and size.\nA path with a v1 folder (.project/tareas, decisiones, pendientes, sesiones) is translated and flagged.\nIf the full listing is too large, it is summarized by levels: unexpanded folders with their file count\n(\"module/ (38 files)\"); ask for a more specific `folder` to see the detail.",
       "esquema_entrada": {
         "properties": {
           "folder": {
@@ -517,7 +591,7 @@
       "nombre": "read_document"
     },
     {
-      "descripcion": "Working brief of a task, instead of reading the whole file: the frontmatter, the full spec (Goal, Acceptance\ncriteria, Resolves, Applicable decisions, Files involved, Out of scope, Notes, Amendments, How to verify), every\nAmendment block, and the block relevant to the status in full (changes_requested → latest Review; in_review or\nfailed → latest Result block; in_progress → the latest Review it answers). Applicable decisions show each\ndecision's current status at read time. The brief also indexes every other Result/Review block (heading · line\nrange · size), readable with read_document and that range.",
+      "descripcion": "Working brief of a task, instead of reading the whole file: the frontmatter, the full spec (Goal, Acceptance\ncriteria, Resolves, Applicable decisions, Files involved, Out of scope, Notes, Amendments, How to verify), every\nAmendment block, and the block relevant to the status in full (changes_requested → latest Review; in_review or\nfailed → latest Result block; in_progress → the latest Review it answers). When the task links an objective,\nits title, metric and current status (if closed) appear next to Goal. Applicable decisions show each\ndecision's current status at read time. The brief also indexes every other Result/Review block (heading · line\nrange · size), readable with read_document and that range.",
       "esquema_entrada": {
         "properties": {
           "id": {

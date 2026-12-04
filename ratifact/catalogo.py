@@ -13,10 +13,11 @@ from typing import NamedTuple
 from ratifact import registros as _registros
 from ratifact.config import MEM, ErrorMemoria, _mem
 from ratifact.registros import _buscar_registro, _clave_id, _leer_registro, _normalizar_id
-from ratifact.vocabulario import CARPETAS_V1, DECISIONES, PENDIENTES, TAREAS
+from ratifact.vocabulario import CARPETAS_V1, DECISIONES, OBJETIVOS, PENDIENTES, TAREAS
 
 # prefijo del id → (carpeta de la memoria, tipo)
-TIPOS = {"ADR": (DECISIONES, "decision"), "P": (PENDIENTES, "pending"), "T": (TAREAS, "task")}
+TIPOS = {"ADR": (DECISIONES, "decision"), "OBJ": (OBJETIVOS, "objective"),
+         "P": (PENDIENTES, "pending"), "T": (TAREAS, "task")}
 CARPETAS = {carpeta: prefijo for prefijo, (carpeta, _) in TIPOS.items()}
 # un id pedido con la carpeta v1 ("tareas/T-024.md") se resuelve igual (solo lectura, ADR-022)
 CARPETAS_ID = {**CARPETAS, **{v1: CARPETAS[v2] for v1, v2 in CARPETAS_V1.items() if v2 in CARPETAS}}
@@ -32,6 +33,7 @@ class Registro(NamedTuple):
     kind: str = ""   # clase GTD del pendiente: actionable | waiting | incubated | ""
     next: str = ""   # siguiente acción / qué se espera / versión objetivo
     review: str = "" # fecha de revisión (AAAA-MM-DD) cuando waiting trae sufijo review:
+    metric: str = "" # métrica del objetivo (OBJ-NNN)
 
 
 def _registros_de(mem: Path, prefijo: str) -> list[Registro]:
@@ -45,7 +47,8 @@ def _registros_de(mem: Path, prefijo: str) -> list[Registro]:
         id_ = _normalizar_id(meta.get("id") or re.match(rf"{prefijo}-\d+", p.name).group(0))
         filas.append(Registro(id_, tipo, meta.get("title") or meta.get("topic", ""), meta.get("status", ""),
                               f"{MEM}/{carpeta}/{p.name}", meta.get("date", ""),
-                              meta.get("kind", ""), meta.get("next", ""), meta.get("review", "")))
+                              meta.get("kind", ""), meta.get("next", ""), meta.get("review", ""),
+                              meta.get("metric", "")))
     return filas
 
 
@@ -79,6 +82,34 @@ def _revision_vencida(review: str, hoy: _dt.date) -> bool:
         return _dt.date.fromisoformat(review.strip()) < hoy
     except ValueError:
         return False
+
+
+def _bloque_objetivos(proyecto: str) -> str:
+    """Objetivos activos para get_context (ADR-065): una línea por objetivo en orden numérico de id, con título y
+    métrica acotados a TOPE_TEMA. Vacío si no hay objetivos activos."""
+    activos = [r for r in _registros_en(proyecto, "OBJ") if r.estado == "active"]
+    if not activos:
+        return ""
+    lineas = [f"# Objectives ({len(activos)})"]
+    for r in activos:
+        lineas.append(f"- {r.id} · {_titulo_acotado(r.titulo)} → {_titulo_acotado(r.metric)}")
+    return "\n".join(lineas)
+
+
+def _validar_objetivo_activo(proyecto: str, objetivo: str) -> str:
+    """Valida el parámetro opcional `objective` de create_task (ADR-065): normaliza el id y exige que exista y esté
+    activo. Vacío → ""."""
+    if not objetivo.strip():
+        return ""
+    id_ = _normalizar_id(objetivo)
+    por_id = {r.id: r for r in _registros_en(proyecto, "OBJ")}
+    reg = por_id.get(id_)
+    if reg is None:
+        raise ErrorMemoria(f"Invalid `objective`: {id_} does not exist; nothing was created.")
+    if reg.estado != "active":
+        raise ErrorMemoria(f"Invalid `objective`: {id_} is '{reg.estado}' (only active objectives can be linked); "
+                           "nothing was created.")
+    return id_
 
 
 def _bloque_pendientes(proyecto: str) -> str:

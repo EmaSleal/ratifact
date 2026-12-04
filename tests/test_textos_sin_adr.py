@@ -166,6 +166,13 @@ def test_respuestas_de_las_herramientas_sin_adr(srv, proyecto, entorno):
     llamar("review_proposals", project="demo", from_id="ADR-001")
     llamar("review_proposals", project="demo", summary=True)
     llamar("accept_decision", project="demo", id="ADR-001", user_quote="sí, acepto")
+    # objetivos
+    llamar("add_objective", project="demo", title="Bajar latencia", metric="p95 < 100ms",
+           context="c", user_quote="fijar latencia < 100ms")
+    llamar("add_objective", project="demo", title="Bajar latencia", metric="p95 < 100ms",
+           context="c", user_quote="fijar latencia < 100ms")                                        # idempotente
+    assert "ERROR" in llamar("close_objective", project="demo", id="OBJ-001", status="otro", resolution="x")
+    llamar("close_objective", project="demo", id="OBJ-001", status="achieved", resolution="medido")
     # pendientes y sesiones
     llamar("add_pending", project="demo", topic="tema", context="c", kind="actionable", next="hacer")
     llamar("add_pending", project="demo", topic="tema", context="c", kind="actionable", next="hacer")      # idempotente

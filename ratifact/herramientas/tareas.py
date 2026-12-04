@@ -11,7 +11,7 @@ from ratifact import linea_base as _linea_base
 from ratifact import workers as _workers
 from ratifact import registros as _registros  # _ahora se busca en su módulo: las pruebas la reemplazan ahí
 from ratifact.app import _ejecutar, herramienta
-from ratifact.catalogo import _registros_en
+from ratifact.catalogo import _registros_en, _validar_objetivo_activo
 from ratifact.config import ErrorMemoria, _mem, _proyectos, _repos, _valor
 from ratifact.esquema import _bloqueo
 from ratifact.herramientas.decisiones_visibilidad import _avisos_decisiones
@@ -85,7 +85,7 @@ def _validar_resuelve(proyecto: str, resuelve: str) -> list[tuple[str, bool]]:
 @herramienta
 def create_task(project: str, title: str, goal: str, acceptance_criteria: str, decisions: str = "",
                 files: str = "", out_of_scope: str = "", notes: str = "", repo: str = "", resolves: str = "",
-                delegation: str = "") -> str:
+                delegation: str = "", objective: str = "") -> str:
     """Creates a work specification for the coding agent in .project/tasks/T-NNN.md (status 'todo').
     In multi-repo projects, `repo` (required) is the folder where the work happens; in single-repo projects it is
     ignored (the response says so).
@@ -99,6 +99,7 @@ def create_task(project: str, title: str, goal: str, acceptance_criteria: str, d
     `delegation`: the task's exception to the delegation policy, decided while planning: "required" or
     "off" (empty = inherit from the project/global policy). Use "off" when the task touches security, is
     cross-cutting, or depends on diagnosing a cause the spec does not know yet. Stored in the task's frontmatter.
+    `objective`: optional id of an active project objective (e.g. "OBJ-1") this task serves; stored in frontmatter.
     The response adds the line of detected integrations (not written into the task).
     The response warns of each code file in `files` with more than 500 lines on the main branch (created anyway).
     Idempotent: if a task with this title (ignoring case and spaces) was created in the last minutes AND is
@@ -125,6 +126,7 @@ def create_task(project: str, title: str, goal: str, acceptance_criteria: str, d
                 return _mensaje_duplicado(dup["id"], f"Run it with: /run-task {dup['id']}") + nota
             ids = _validar_resuelve(proyecto, resuelve) if resuelve.strip() else []
             decisiones_norm = _validar_decisiones(proyecto, decisiones) if decisiones.strip() else ""
+            objetivo_norm = _validar_objetivo_activo(proyecto, objective)
             id_ = _siguiente_id(carpeta, "T")
             ruta = carpeta / f"{id_}-{_slug(titulo)}.md"
             meta = {"id": id_, "title": titulo, "status": "todo", "date": _hoy(),
@@ -136,6 +138,8 @@ def create_task(project: str, title: str, goal: str, acceptance_criteria: str, d
                 meta["resolves"] = _texto_resuelve(ids)
             if politica:
                 meta[_delegacion.CLAVE] = politica
+            if objetivo_norm:
+                meta["objective"] = objetivo_norm
             secciones = [f"# {id_} — {titulo}", "## Goal", objetivo,
                          "## Acceptance criteria", criterios_aceptacion]
             if ids:

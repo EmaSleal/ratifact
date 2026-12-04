@@ -6,6 +6,7 @@ from __future__ import annotations
 # carpetas de registros: v1 → v2
 CARPETAS_V1 = {"decisiones": "decisions", "pendientes": "pending", "sesiones": "sessions", "tareas": "tasks"}
 DECISIONES, PENDIENTES, SESIONES, TAREAS = CARPETAS_V1.values()
+OBJETIVOS = "objectives"   # nace en v2 (ADR-065): fuera de CARPETAS_V1 para que no se pre-cree ni migre
 
 # vistas generadas: v1 → v2
 VISTAS_V1 = {"acuerdos.md": "DECISIONS.md", "abiertas.md": "OPEN.md"}
@@ -60,7 +61,7 @@ HERRAMIENTAS_V0 = {
     "registrar_tarea": "create_task", "actualizar_tarea": "update_task", "devolver_tarea": "request_changes",
     "listar_tareas": "list_tasks", "configurar_pruebas": "update_project",   # configurar_pruebas: eliminada (T-005)
 }
-HERRAMIENTAS_NUEVAS = ("amend_task", "read_task", "classify_pending")
+HERRAMIENTAS_NUEVAS = ("amend_task", "read_task", "classify_pending", "add_objective", "close_objective")
 PROMPTS_V0 = {"inicio": "start", "cierre": "close"}
 
 # Parámetros: español → inglés (§4 y addendum 2026-10-18). decision, id, ids y commit no cambian.

@@ -6,6 +6,7 @@ PLANTILLA_INSTRUCCIONES = """project: {proyecto}
 At the start of every chat, call `get_context("{proyecto}")` before answering; assume nothing that is not there.
 When we reach a decision, record it with `propose_decision` (it stays proposed). Only if I accept it explicitly,
 call `accept_decision` with my literal words in `user_quote`; the app will ask me to approve it.
+Project objectives are set with `add_objective` only when I ask explicitly, using my literal words in `user_quote`, and closed with `close_objective`; when creating a task that serves an objective, pass `objective`.
 Every unresolved topic goes into `add_pending` with its class (`actionable` with the next action, `waiting` with what is awaited, `incubated` with the target version); reclassify with `classify_pending` and close with `close_pending`.
 To look things up, use `search` first and read ranges with `read_document`; do not read whole documents unless needed.
 Design documents are created with `create_document` and modified with `update_document`, in `docs/`. Do not produce .zip files.

@@ -116,4 +116,6 @@ def test_arranca_desde_cualquier_carpeta(entorno, tmp_path, comando):
                 await s.initialize()
                 return {t.name for t in (await s.list_tools()).tools}
     herramientas = asyncio.run(principal())
-    assert len(herramientas) == 29 and {"get_context", "register_project", "classify_pending"} <= herramientas
+    assert len(herramientas) == 31 and {
+        "get_context", "register_project", "classify_pending", "add_objective", "close_objective"
+    } <= herramientas

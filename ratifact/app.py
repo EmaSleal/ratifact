@@ -69,7 +69,7 @@ def _registrar_uso(nombre: str, kwargs: dict, respuesta, ms: float, alias: str |
             fila["carpeta"] = kwargs["folder"]
         if nombre == "search":
             fila["resultados"] = 0 if texto == SIN_COINCIDENCIAS else texto.count("\n") + 1
-        if nombre in ("propose_decision", "add_pending", "create_task", "amend_task"):
+        if nombre in ("propose_decision", "add_pending", "create_task", "amend_task", "add_objective"):
             fila["duplicado"] = MARCA_DUPLICADO in texto
         if alias:      # ruta v1 traducida (config._traducir_alias); analizar_uso la cuenta para quitar el alias en 1.1
             fila["alias_ruta"] = alias

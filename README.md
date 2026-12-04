@@ -3,11 +3,16 @@
 A local [MCP](https://modelcontextprotocol.io) server that turns each repository into the persistent memory of its
 project. Decisions (ADRs), open items, code tasks and session logs live as Markdown files in a git repository of their
 own, outside the code repository, so no branch or checkout ever changes them. Any MCP client (Claude Desktop, Claude
-Code, Pi, Codex) reads and writes the same memory through 29 tools. A full `/run-task` run (`$run-task` in Codex) is
+Code, Pi, Codex) reads and writes the same memory through 31 tools. A full `/run-task` run (`$run-task` in Codex) is
 validated with Codex CLI; see [Known limitations on Codex](#known-limitations-on-codex).
 
 - **Decisions are ratified, not assumed.** Every decision is recorded as `proposed`; it only becomes `accepted` through
   `accept_decision`, with the user's literal words, and the client asks the user to approve that call.
+- **Project objectives stay measurable and user-authored.** Each project can keep up to 5 active objectives in
+  `.project/objectives/` (`OBJ-NNN`), recorded with `add_objective` only with the user's literal words and a concrete
+  metric, and closed as `achieved` or `dropped` with `close_objective`. Active objectives appear in `get_context`
+  before open items, and tasks can link to an active objective via `create_task(..., objective="OBJ-NNN")` (shown next
+  to the goal in `read_task`).
 - **Tasks travel from the chat to the coding agent.** A change agreed in a chat is recorded with `create_task`; the
   coding agent runs it with `/run-task T-NNN` (`$run-task T-NNN` in Codex), on its own branch, and leaves the result
   for review.
