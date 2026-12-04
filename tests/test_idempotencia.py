@@ -28,11 +28,11 @@ def test_decision_duplicada_no_crea_archivo_ni_commit(srv, proyecto):
 # ───────────────────────── add_pending ─────────────────────────
 
 def test_pendiente_duplicado_no_crea_nada_y_devuelve_el_id_existente(srv, proyecto):
-    r1 = srv.add_pending(project="demo", topic="Parry", context="Sin decidir")
+    r1 = srv.add_pending(project="demo", topic="Parry", context="Sin decidir", kind="actionable", next="Decidir")
     assert "P-001 recorded" in r1
     historial_antes = log_git(proyecto["mem"])
 
-    r2 = srv.add_pending(project="demo", topic="Parry", context="Otro contexto, da igual")
+    r2 = srv.add_pending(project="demo", topic="Parry", context="Otro contexto, da igual", kind="actionable", next="Decidir")
 
     assert "P-001" in r2 and srv.MARCA_DUPLICADO in r2
     assert len(list((proyecto["mem"] / "pending").glob("P-*.md"))) == 1
@@ -58,15 +58,15 @@ def test_tarea_duplicada_no_crea_nada_y_devuelve_el_id_existente(srv, proyecto):
 # ───────────────────────── normalización del título (criterio 3) ─────────────────────────
 
 def test_normalizacion_case_insensitive_trim_y_espacios_colapsados(srv, proyecto):
-    srv.add_pending(project="demo", topic="  Revisar   Parry ", context="c")
-    r2 = srv.add_pending(project="demo", topic="revisar parry", context="c2")
+    srv.add_pending(project="demo", topic="  Revisar   Parry ", context="c", kind="actionable", next="Revisar")
+    r2 = srv.add_pending(project="demo", topic="revisar parry", context="c2", kind="actionable", next="Revisar")
     assert "P-001" in r2 and srv.MARCA_DUPLICADO in r2
     assert len(list((proyecto["mem"] / "pending").glob("P-*.md"))) == 1
 
 
 def test_titulos_realmente_distintos_no_son_duplicados(srv, proyecto):
-    srv.add_pending(project="demo", topic="Parry", context="c")
-    r2 = srv.add_pending(project="demo", topic="Parry extendido", context="c")
+    srv.add_pending(project="demo", topic="Parry", context="c", kind="actionable", next="Revisar")
+    r2 = srv.add_pending(project="demo", topic="Parry extendido", context="c", kind="actionable", next="Revisar")
     assert "P-002 recorded" in r2
     assert len(list((proyecto["mem"] / "pending").glob("P-*.md"))) == 2
 
@@ -74,7 +74,7 @@ def test_titulos_realmente_distintos_no_son_duplicados(srv, proyecto):
 def test_tipos_distintos_nunca_coinciden_entre_si(srv, proyecto):
     """Un ADR y una tarea con el mismo título textual no son duplicados entre sí (carpetas/prefijos distintos)."""
     r_adr = srv.propose_decision(project="demo", title="Mismo título", decision="d", rationale="j")
-    r_pend = srv.add_pending(project="demo", topic="Mismo título", context="c")
+    r_pend = srv.add_pending(project="demo", topic="Mismo título", context="c", kind="actionable", next="Revisar")
     r_tarea = srv.create_task(project="demo", title="Mismo título", goal="o", acceptance_criteria="c")
 
     assert "ADR-001 recorded" in r_adr
@@ -104,11 +104,11 @@ def test_fuera_de_la_ventana_se_crea_normalmente(srv, proyecto, monkeypatch):
 def test_dentro_de_la_ventana_justo_en_el_limite_se_considera_duplicado(srv, proyecto, monkeypatch):
     t0 = dt.datetime(2026, 1, 1, 12, 0, 0)
     monkeypatch.setattr(registros, "_ahora", lambda: t0)
-    srv.add_pending(project="demo", topic="Parry", context="c")
+    srv.add_pending(project="demo", topic="Parry", context="c", kind="actionable", next="Revisar")
 
     casi = t0 + dt.timedelta(minutes=srv.VENTANA_IDEMPOTENCIA_MINUTOS - 1)
     monkeypatch.setattr(registros, "_ahora", lambda: casi)
-    r2 = srv.add_pending(project="demo", topic="Parry", context="c")
+    r2 = srv.add_pending(project="demo", topic="Parry", context="c", kind="actionable", next="Revisar")
     assert srv.MARCA_DUPLICADO in r2
 
 
@@ -146,13 +146,13 @@ def test_decision_descartada_y_registrada_de_nuevo_crea_un_adr_nuevo(srv, proyec
 
 
 def test_pendiente_cerrado_y_registrado_de_nuevo_crea_un_pendiente_nuevo(srv, proyecto):
-    r1 = srv.add_pending(project="demo", topic="Parry", context="Sin decidir")
+    r1 = srv.add_pending(project="demo", topic="Parry", context="Sin decidir", kind="actionable", next="Decidir")
     assert "P-001 recorded" in r1
     historial_antes = log_git(proyecto["mem"])
 
     srv.close_pending(project="demo", id="P-001", resolution="se decidió en ADR-001")
 
-    r3 = srv.add_pending(project="demo", topic="Parry", context="Sin decidir, de nuevo")
+    r3 = srv.add_pending(project="demo", topic="Parry", context="Sin decidir, de nuevo", kind="actionable", next="Decidir")
 
     assert "P-002 recorded" in r3
     assert srv.MARCA_DUPLICADO not in r3
@@ -193,8 +193,8 @@ def test_telemetria_marca_duplicado_sin_error(srv, proyecto, entorno):
 
 
 def test_analizar_uso_reporta_duplicados(srv, proyecto, entorno, monkeypatch, capsys):
-    srv.add_pending(project="demo", topic="Parry", context="c")
-    srv.add_pending(project="demo", topic="parry", context="c")
+    srv.add_pending(project="demo", topic="Parry", context="c", kind="actionable", next="Revisar")
+    srv.add_pending(project="demo", topic="parry", context="c", kind="actionable", next="Revisar")
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c")
 
     import sys

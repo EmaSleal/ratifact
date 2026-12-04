@@ -60,7 +60,7 @@ HERRAMIENTAS_V0 = {
     "registrar_tarea": "create_task", "actualizar_tarea": "update_task", "devolver_tarea": "request_changes",
     "listar_tareas": "list_tasks", "configurar_pruebas": "update_project",   # configurar_pruebas: eliminada (T-005)
 }
-HERRAMIENTAS_NUEVAS = ("amend_task", "read_task")
+HERRAMIENTAS_NUEVAS = ("amend_task", "read_task", "classify_pending")
 PROMPTS_V0 = {"inicio": "start", "cierre": "close"}
 
 # Parámetros: español → inglés (§4 y addendum 2026-10-18). decision, id, ids y commit no cambian.

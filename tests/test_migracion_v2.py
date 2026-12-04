@@ -224,12 +224,12 @@ def test_falla_a_mitad_restaura_y_el_siguiente_acceso_reintenta(srv, proyecto_v1
             raise OSError("disco lleno")
         real(ruta, tipo, informe)
     monkeypatch.setattr(migracion_v2, "_migrar_registro", falla_en_el_tercero)
-    salida = srv.add_pending(project="demo", topic="T", context="c")
+    salida = srv.add_pending(project="demo", topic="T", context="c", kind="actionable", next="hacer")
     assert salida.startswith("ERROR:") and "disco lleno" in salida and "retried on the next call" in salida
     assert foto(mem) == antes and _git(mem, "status", "--porcelain") == ""
     assert log_git(mem) == ["memoria v1"] and _git(mem, "tag") == ""
     monkeypatch.setattr(migracion_v2, "_migrar_registro", real)
-    assert "migrated to schema v2" in srv.add_pending(project="demo", topic="T", context="c")
+    assert "migrated to schema v2" in srv.add_pending(project="demo", topic="T", context="c", kind="actionable", next="hacer")
     assert _git(mem, "tag").split() == ["pre-v2"]
 
 

@@ -66,8 +66,9 @@ def _aviso_indice(proyecto: str) -> str:
 
 @herramienta
 def get_context(project: str) -> str:
-    """Start of a chat: returns INDEX.md and the open items (one line each: id, topic, date; read the detail with
-    read_document). Call it before answering.
+    """Start of a chat: returns INDEX.md and the open items grouped by class (actionable and waiting with their next
+    step, incubated as counts per target version, unclassified with date; read the detail with read_document). Call it
+    before answering.
     The first line is `ratifact <build>` (version + content hash of the running server). Below it, a ⚠ line when
     this server process is older than the installation on disk (restart the client) or when the local source it was
     installed from is newer than the installation (reinstall).

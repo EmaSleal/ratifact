@@ -10,7 +10,7 @@ def _decisiones(srv, n):
 
 
 def test_cerrar_un_pendiente_ya_cerrado_falla_sin_escribir(srv, proyecto):
-    srv.add_pending(project="demo", topic="Motor", context="c")
+    srv.add_pending(project="demo", topic="Motor", context="c", kind="actionable", next="Elegir motor")
     assert "P-001 → closed" in srv.close_pending(project="demo", id="P-001", resolution="Godot")
     antes, commits = foto(proyecto["mem"]), log_git(proyecto["mem"])
 
@@ -22,7 +22,7 @@ def test_cerrar_un_pendiente_ya_cerrado_falla_sin_escribir(srv, proyecto):
 
 
 def test_decision_id_inexistente_falla_sin_escribir(srv, proyecto):
-    srv.add_pending(project="demo", topic="Motor", context="c")
+    srv.add_pending(project="demo", topic="Motor", context="c", kind="actionable", next="Elegir motor")
     _decisiones(srv, 1)
     antes, commits = foto(proyecto["mem"]), log_git(proyecto["mem"])
 

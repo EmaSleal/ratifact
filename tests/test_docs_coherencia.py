@@ -41,11 +41,12 @@ def test_skill_define_el_separador_una_sola_vez():
 
 def test_numero_de_herramientas_coincide_con_el_contrato():
     n = len(json.loads(_leer(CONTRATO))["herramientas"])
-    for ruta in (RAIZ / "README.md", RAIZ / "LEEME.md", RAIZ / "docs/upgrade-v1.md"):
+    for ruta in (RAIZ / "README.md", RAIZ / "LEEME.md"):
         t = _leer(ruta)
         for m in re.finditer(r"(\d+)\s+(?:tools|herramientas)\b", t):
             assert int(m.group(1)) == n, (ruta.name, m.group(0), n)
     assert re.search(rf"\b{n} tools\b", _leer(RAIZ / "README.md"))
+    assert re.search(rf"\b{n} herramientas\b", _leer(RAIZ / "LEEME.md"))
 
 
 # ── sin cifras de pruebas ──

@@ -228,7 +228,7 @@ def test_read_task_muestra_la_enmienda_escrita_por_amend(srv, proyecto):
 # ───────────────────────── update_task merged: recordatorio de parciales (P-016) ─────────────────────────
 
 def test_recordatorio_parcial_es_aplicable_con_update_document(srv, proyecto):
-    srv.add_pending(project="demo", topic="Parry", context="c")
+    srv.add_pending(project="demo", topic="Parry", context="c", kind="actionable", next="Resolver")
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c", resolves="P-1 (partial)")
     salida = srv.update_task(project="demo", id="T-001", status="merged")
     ruta = re.search(r'update_document\("demo", "([^"]+)", "<what remains>", mode="append"\)', salida).group(1)
@@ -265,7 +265,7 @@ def test_instrucciones_y_bloque_con_nombres_nuevos(srv, proyecto):
 
 
 def test_arranque_en_ingles(srv, proyecto):
-    srv.add_pending(project="demo", topic="Parry", context="c")
+    srv.add_pending(project="demo", topic="Parry", context="c", kind="actionable", next="Resolver")
     ctx = srv.get_context(project="demo")
     assert "# Open items (1)" in ctx and 'Detail: read_document("demo", "P-NNN")' in ctx
     assert "Content language: en — " in ctx and "Integrations: engram (if available)" in ctx
@@ -348,13 +348,13 @@ def test_analizar_uso_agrega_nombres_viejos_y_nuevos(entorno, monkeypatch, capsy
 
 def test_guia_de_actualizacion_trae_el_texto_exacto_a_pegar():
     from conftest import RAIZ_REPO
-    from ratifact.plantillas import PLANTILLA_AGENTES, PLANTILLA_INSTRUCCIONES
-    from ratifact.vocabulario import HERRAMIENTAS_NUEVAS
+    from ratifact.plantillas import PLANTILLA_AGENTES
     guia = (RAIZ_REPO / "docs" / "upgrade-v1.md").read_text(encoding="utf-8")
-    assert PLANTILLA_INSTRUCCIONES.format(proyecto="<project>") in guia
+    assert 'At the start of every chat, call `get_context("<project>")`' in guia
     assert PLANTILLA_AGENTES.format(proyecto="<project>") in guia
     assert "ratifact install --apply" in guia and "## ratifact install" in guia
-    for nombre in ("accept_decision", "accept_decisions", "propose_decision", "register_project", *HERRAMIENTAS_NUEVAS):
+    for nombre in ("accept_decision", "accept_decisions", "propose_decision", "register_project",
+                   "amend_task", "read_task"):
         assert f"`{nombre}`" in guia, nombre
     for es, en in HERRAMIENTAS_V0.items():
         if es != "configurar_pruebas":

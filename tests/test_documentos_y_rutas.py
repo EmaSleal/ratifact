@@ -50,7 +50,7 @@ def test_leer_con_rango(srv, proyecto):
 
 
 def test_buscar_en_codigo_y_memoria(srv, proyecto):
-    srv.add_pending(project="demo", topic="Lobo alfa", context="Revisar")
+    srv.add_pending(project="demo", topic="Lobo alfa", context="Revisar", kind="actionable", next="Revisar")
     salida = srv.search(project="demo", query="LOBO ALFA")
     assert "docs/vision.md:2:" in salida and ".project/pending/" in salida
     assert srv.search(project="demo", query="inexistente-zzz") == "(no matches)"

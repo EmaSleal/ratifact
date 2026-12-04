@@ -28,17 +28,19 @@ def _bloque(ctx: str) -> str:
 # ───────────────────────── criterio 1: bloque de pendientes abiertos ─────────────────────────
 
 def test_contexto_lista_pendientes_abiertos_una_linea_cada_uno(srv, proyecto):
-    srv.add_pending(project="demo", topic="Parry", context="Primera línea del cuerpo\nmás", owner="Emanuel")
-    srv.add_pending(project="demo", topic="Cerrado", context="c")
+    srv.add_pending(project="demo", topic="Parry", context="Primera línea del cuerpo\nmás",
+                    kind="actionable", next="Decidir", owner="Emanuel")
+    srv.add_pending(project="demo", topic="Cerrado", context="c", kind="actionable", next="Cerrar")
     srv.close_pending(project="demo", id="P-2", resolution="listo")
     largo = "x" * 120
     _pendiente(proyecto["mem"], 1000, "Mil", fecha="2026-10-05")
     _pendiente(proyecto["mem"], 10, largo, fecha="2026-10-03")
-    hoy = dt.date.today().isoformat()
     ctx = srv.get_context(project="demo")
     assert _bloque(ctx) == "\n".join([
         "# Open items (3)",
-        f"- P-001 · Parry ({hoy})",
+        "## Actionable (1)",
+        "- P-001 · Parry → Decidir",
+        "## Unclassified (2)",
         f"- P-010 · {'x' * 99}… (2026-10-03)",
         "- P-1000 · Mil (2026-10-05)",
         'Detail: read_document("demo", "P-NNN")'])
@@ -52,7 +54,7 @@ def test_tema_de_100_caracteres_no_se_corta(srv, proyecto):
 
 
 def test_sin_pendientes_abiertos_solo_el_encabezado(srv, proyecto):
-    srv.add_pending(project="demo", topic="Uno", context="c")
+    srv.add_pending(project="demo", topic="Uno", context="c", kind="actionable", next="Hacer")
     srv.close_pending(project="demo", id="P-001", resolution="r")
     assert _bloque(srv.get_context(project="demo")) == "# Open items (0)"
 
@@ -62,18 +64,18 @@ def test_sin_pendientes_abiertos_solo_el_encabezado(srv, proyecto):
 def test_orden_de_las_partes_del_contexto(srv, proyecto, entorno):
     import shutil
     srv.update_index(project="demo", content="# Demo\nEstado: fase A")
-    srv.add_pending(project="demo", topic="Abierto", context="c")
+    srv.add_pending(project="demo", topic="Abierto", context="c", kind="actionable", next="Hacer")
     srv.propose_decision(project="demo", title="X", decision="d", rationale="j")
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c")
     for i in range(srv.UMBRAL_INDICE):
-        srv.add_pending(project="demo", topic=f"Otro {i}", context="c")
+        srv.add_pending(project="demo", topic=f"Otro {i}", context="c", kind="actionable", next=f"Paso {i}")
     shutil.rmtree(entorno["base"] / "demo")
     cabecera, _, resto = srv.get_context(project="demo").partition("\n\n")
     assert cabecera.startswith("ratifact ") and "\n" not in cabecera          # T-016: la línea del build va primero
     partes = resto.split(SEPARADOR)
     assert partes[0].startswith("⚠ The registered path of 'demo' no longer exists")
     assert partes[1].startswith("# Demo\nEstado: fase A")
-    assert partes[2].startswith("# Open items (6)\n- P-001 · Abierto")
+    assert partes[2].startswith("# Open items (6)\n## Actionable (6)\n- P-001 · Abierto")
     assert partes[3].startswith("Proposed decisions awaiting the user's acceptance: ADR-001")
     assert partes[4].startswith("# Active code tasks\n- **T-001**")
     assert partes[5].startswith("⚠ INDEX.md is out of date")
@@ -82,9 +84,9 @@ def test_orden_de_las_partes_del_contexto(srv, proyecto, entorno):
 
 
 def test_open_md_igual_antes_y_despues(srv, proyecto):
-    srv.add_pending(project="demo", topic="Parry", context="Cuerpo", owner="Emanuel")
-    srv.add_pending(project="demo", topic="Esquiva", context="Otro")
-    srv.add_pending(project="demo", topic="Viejo", context="c")
+    srv.add_pending(project="demo", topic="Parry", context="Cuerpo", kind="actionable", next="Decidir", owner="Emanuel")
+    srv.add_pending(project="demo", topic="Esquiva", context="Otro", kind="actionable", next="Probar")
+    srv.add_pending(project="demo", topic="Viejo", context="c", kind="incubated", next="")
     srv.close_pending(project="demo", id="P-003", resolution="r")
     vista = proyecto["mem"] / "OPEN.md"
     antes = vista.read_bytes()
@@ -118,7 +120,7 @@ def _tarea(mem: Path, id_: str = "T-001") -> str:
 
 def test_resuelve_normaliza_guarda_y_muestra_seccion(srv, proyecto):
     for tema in ("Parry", "Esquiva"):
-        srv.add_pending(project="demo", topic=tema, context="c")
+        srv.add_pending(project="demo", topic=tema, context="c", kind="actionable", next="Resolver")
     salida = srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c",
                                  resolves=" p-1 ,P-002( Parcial ) , P-01")
     assert salida.startswith("T-001 created"), salida
@@ -128,8 +130,8 @@ def test_resuelve_normaliza_guarda_y_muestra_seccion(srv, proyecto):
 
 
 def test_resuelve_invalido_nombra_los_malos_y_no_escribe(srv, proyecto):
-    srv.add_pending(project="demo", topic="Abierto", context="c")
-    srv.add_pending(project="demo", topic="Cerrado", context="c")
+    srv.add_pending(project="demo", topic="Abierto", context="c", kind="actionable", next="Resolver")
+    srv.add_pending(project="demo", topic="Cerrado", context="c", kind="actionable", next="Resolver")
     srv.close_pending(project="demo", id="P-002", resolution="r")
     commits = log_git(proyecto["mem"])
     salida = srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c",
@@ -146,7 +148,7 @@ def test_sin_resuelve_no_hay_campo_ni_seccion(srv, proyecto):
 
 
 def test_resuelve_no_rompe_la_idempotencia(srv, proyecto):
-    srv.add_pending(project="demo", topic="Parry", context="c")
+    srv.add_pending(project="demo", topic="Parry", context="c", kind="actionable", next="Resolver")
     primera = srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c", resolves="P-1")
     segunda = srv.create_task(project="demo", title="t ", goal="o", acceptance_criteria="c", resolves="P-1")
     assert primera.startswith("T-001 created") and "T-001 was already registered" in segunda
@@ -157,7 +159,7 @@ def test_resuelve_no_rompe_la_idempotencia(srv, proyecto):
 
 def test_integrada_recuerda_los_pendientes_abiertos_sin_tocarlos(srv, proyecto):
     for tema in ("Parry", "Esquiva", "Salto"):
-        srv.add_pending(project="demo", topic=tema, context="c")
+        srv.add_pending(project="demo", topic=tema, context="c", kind="actionable", next="Resolver")
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c",
                         resolves="P-1, P-2 (parcial), P-3")
     srv.close_pending(project="demo", id="P-3", resolution="r")
@@ -175,7 +177,7 @@ def test_integrada_recuerda_los_pendientes_abiertos_sin_tocarlos(srv, proyecto):
 
 
 def test_integrada_sin_resuelve_o_todos_cerrados_no_cambia(srv, proyecto):
-    srv.add_pending(project="demo", topic="Parry", context="c")
+    srv.add_pending(project="demo", topic="Parry", context="c", kind="actionable", next="Resolver")
     srv.create_task(project="demo", title="Sin", goal="o", acceptance_criteria="c")
     srv.create_task(project="demo", title="Con", goal="o", acceptance_criteria="c", resolves="P-1")
     srv.close_pending(project="demo", id="P-1", resolution="r")
@@ -185,7 +187,7 @@ def test_integrada_sin_resuelve_o_todos_cerrados_no_cambia(srv, proyecto):
 
 
 def test_otros_estados_no_recuerdan(srv, proyecto):
-    srv.add_pending(project="demo", topic="Parry", context="c")
+    srv.add_pending(project="demo", topic="Parry", context="c", kind="actionable", next="Resolver")
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c", resolves="P-1")
     for estado in ("en_revision", "fallida", "descartada"):
         assert "sigue abierto" not in srv.update_task(project="demo", id="T-1", status=estado)
@@ -195,7 +197,7 @@ def test_otros_estados_no_recuerdan(srv, proyecto):
 
 def test_analizar_uso_pendientes_referenciados_por_tareas_integradas(srv, proyecto, entorno, monkeypatch, capsys):
     for tema in ("Uno", "Dos", "Tres", "Cuatro", "Cinco", "Seis"):
-        srv.add_pending(project="demo", topic=tema, context="c")
+        srv.add_pending(project="demo", topic=tema, context="c", kind="actionable", next="Resolver")
     srv.close_pending(project="demo", id="P-6", resolution="r")
     srv.create_task(project="demo", title="A", goal="Cubre P-002 y p-6", acceptance_criteria="c",
                         resolves="P-1 (parcial)", out_of_scope="P-004", notes="P-005")
@@ -234,9 +236,65 @@ def test_analizar_uso_higiene_sin_referencias(srv, proyecto, entorno, monkeypatc
 def test_contrato_registrar_tarea_tiene_resuelve():
     contrato = json.loads((Path(__file__).parent / "contrato_herramientas.json").read_text(encoding="utf-8"))
     herramientas = {h["nombre"]: h for h in contrato["herramientas"]}
-    assert len(herramientas) == 28
+    assert len(herramientas) == 29
     tarea = herramientas["create_task"]
     assert tarea["esquema_entrada"]["properties"]["resolves"] == {"default": "", "title": "Resolves", "type": "string"}
     assert "`resolves`" in tarea["descripcion"] and "never closes pending items" in tarea["descripcion"]
     assert "open items" in herramientas["get_context"]["descripcion"]
     assert "'merged'" in herramientas["update_task"]["descripcion"]
+
+
+# ───────────────────────── T-037 (ADR-061): get_context agrupado por clase ─────────────────────────
+
+def test_contexto_agrupa_pendientes_por_clase_y_marca_revision_vencida(srv, proyecto, monkeypatch):
+    from ratifact import registros
+    monkeypatch.setattr(registros, "_ahora", lambda: dt.datetime(2026, 11, 10, 12, 0, 0))
+    srv.add_pending(project="demo", topic="Corregir parser", context="c", kind="actionable",
+                    next="Escribir prueba unitaria")
+    srv.add_pending(project="demo", topic="Aprobación API", context="c", kind="waiting",
+                    next="Esperar ops · review: 2026-11-09")
+    srv.add_pending(project="demo", topic="Respuesta hoy", context="c", kind="waiting",
+                    next="Esperar equipo · review: 2026-11-10")
+    srv.add_pending(project="demo", topic="Respuesta futura", context="c", kind="waiting",
+                    next="Esperar proveedor · review: 2026-11-15")
+    srv.add_pending(project="demo", topic="Sin fecha", context="c", kind="waiting",
+                    next="Esperar confirmación")
+    srv.add_pending(project="demo", topic="Idea B", context="c", kind="incubated", next="2.0")
+    srv.add_pending(project="demo", topic="Idea A1", context="c", kind="incubated", next="1.1")
+    srv.add_pending(project="demo", topic="Idea A2", context="c", kind="incubated", next="1.1")
+    srv.add_pending(project="demo", topic="Idea suelta", context="c", kind="incubated", next="")
+    _pendiente(proyecto["mem"], 10, "Legado", fecha="2026-10-01")
+
+    ctx = srv.get_context(project="demo")
+    assert _bloque(ctx) == "\n".join([
+        "# Open items (10)",
+        "## Actionable (1)",
+        "- P-001 · Corregir parser → Escribir prueba unitaria",
+        "## Waiting (4)",
+        "⚠ - P-002 · Aprobación API → Esperar ops · review: 2026-11-09",
+        "- P-003 · Respuesta hoy → Esperar equipo · review: 2026-11-10",
+        "- P-004 · Respuesta futura → Esperar proveedor · review: 2026-11-15",
+        "- P-005 · Sin fecha → Esperar confirmación",
+        "## Incubated (4)",
+        "1.1: 2 · 2.0: 1 · no version: 1",
+        "## Unclassified (1)",
+        "- P-010 · Legado (2026-10-01)",
+        'Detail: read_document("demo", "P-NNN")',
+    ])
+    for oculto in ("Idea B", "Idea A1", "Idea A2", "Idea suelta"):
+        assert oculto not in ctx
+
+
+def test_contexto_omite_grupos_vacios_y_acota_next(srv, proyecto):
+    srv.add_pending(project="demo", topic="Justo", context="c", kind="actionable", next="a" * 100)
+    srv.add_pending(project="demo", topic="Largo", context="c", kind="actionable", next="b" * 120)
+    ctx = srv.get_context(project="demo")
+    assert _bloque(ctx) == "\n".join([
+        "# Open items (2)",
+        "## Actionable (2)",
+        f"- P-001 · Justo → {'a' * 100}",
+        f"- P-002 · Largo → {'b' * 99}…",
+        'Detail: read_document("demo", "P-NNN")',
+    ])
+    for vacio in ("## Waiting", "## Incubated", "## Unclassified"):
+        assert vacio not in ctx

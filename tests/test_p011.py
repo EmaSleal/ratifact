@@ -115,7 +115,7 @@ def test_vista_normaliza_reemplazada_por_guardado_sin_normalizar(srv, proyecto):
 
 
 def test_cerrar_pendiente_guarda_id_decision_normalizado(srv, proyecto):
-    srv.add_pending(project="demo", topic="Motor", context="c")
+    srv.add_pending(project="demo", topic="Motor", context="c", kind="actionable", next="Elegir motor")
     for t in ("A", "B", "C"):      # decision_id debe existir (P-012)
         srv.propose_decision(project="demo", title=t, decision="d", rationale="j")
 
@@ -149,11 +149,11 @@ def _sin_tiempos(fila: dict) -> dict:
 
 
 def test_telemetria_posicional_igual_que_por_nombre(srv, proyecto, entorno):
-    srv.add_pending(project="demo", topic="Tema A", context="contexto")
-    srv.add_pending("demo", "Tema B", "contexto")
+    srv.add_pending(project="demo", topic="Tema A", context="contexto", kind="actionable", next="hacer X")
+    srv.add_pending("demo", "Tema B", "contexto", "actionable", "hacer X")
     por_nombre, posicional = [f for f in _filas_log(entorno) if f["herramienta"] == "add_pending"][-2:]
     assert posicional["proyecto"] == "demo"
-    assert posicional["args_chars"] == {"topic": 6, "context": 8}
+    assert posicional["args_chars"] == {"topic": 6, "context": 8, "kind": 10, "next": 7}
     assert _sin_tiempos(posicional) == _sin_tiempos(por_nombre)
 
 
