@@ -16,4 +16,4 @@ __pycache__/
 dist/
 
 # Internal working notes, kept local
-docs/revision-pendientes-*.md
+notas/
