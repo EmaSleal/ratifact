@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -49,20 +50,32 @@ def _tamano(n: int) -> str:
     return f"{n:.1f} TB"
 
 
-def _ruta_base(raiz: Path | str | None = None) -> Path:
-    if raiz is not None:
-        return Path(raiz).expanduser()
-    override = os.environ.get(ENV_ROOT)
-    return Path(override).expanduser() if override else DEFAULT_ROOT
+def _con_uid(carpeta: str) -> Path:
+    return Path(carpeta).expanduser() / f"claude-{getattr(os, 'getuid', lambda: 0)()}"
+
+
+def resolver_base() -> tuple[Path, str]:
+    """(carpeta, regla): la primera regla aplicable gana; DEFAULT_ROOT se lee al llamar."""
+    propia = os.environ.get(ENV_ROOT)
+    if propia:
+        return Path(propia).expanduser(), ENV_ROOT
+    if os.environ.get("CLAUDE_CODE_TMPDIR"):
+        return _con_uid(os.environ["CLAUDE_CODE_TMPDIR"]), "CLAUDE_CODE_TMPDIR"
+    if sys.platform.startswith("linux") and os.environ.get("TMPDIR"):
+        return _con_uid(os.environ["TMPDIR"]), "TMPDIR"
+    return DEFAULT_ROOT, "default"
 
 
 def seccion(acciones: list[str] | None = None, raiz: Path | str | None = None) -> list[str]:
     """Return doctor lines; never read file contents or mutate the tree."""
-    base = _ruta_base(raiz)
-    lineas = ["Claude Code temporary space (other clients are not inspected):", f"  Folder: {base}"]
+    base, regla = (Path(raiz).expanduser(), "") if raiz is not None else resolver_base()
+    lineas = ["Claude Code temporary space (other clients are not inspected):",
+              f"  Folder: {base}" + (f" (rule: {regla})" if regla else "")]
     try:
         if not base.exists():
-            return lineas + [f"  Not found; this is not an error. The default location was checked on Linux; set {ENV_ROOT} to point to another folder."]
+            return lineas + [f"  Not found{f' (rule: {regla})' if regla else ''}; this is not an error. The location "
+                             "follows the Claude Code documentation for macOS and Linux (Windows is not covered); "
+                             f"set {ENV_ROOT} to point to another folder."]
         if base.is_symlink() or not base.is_dir():
             return lineas + ["  Not a directory (or a symbolic link); not inspected."]
     except OSError:
@@ -142,7 +155,8 @@ def seccion(acciones: list[str] | None = None, raiz: Path | str | None = None) -
         lineas.append(f"  Permission errors: {permission_errors} (some entries could not be inspected)")
     if partial:
         lineas.append(f"  Partial report: stopped at the {MAX_ENTRIES}-entry or {MAX_SECONDS:g}-second limit.")
-    lineas.append(f"  The default location was checked on Linux and may differ on other systems; set {ENV_ROOT} to change it.")
+    lineas.append("  The location follows the Claude Code documentation for macOS and Linux (Windows is not covered); "
+                  f"set {ENV_ROOT} to change it.")
 
     warning = total > SIZE_WARNING_BYTES or bool(warn_files) or partial
     if total > SIZE_WARNING_BYTES:

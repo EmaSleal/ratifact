@@ -11,7 +11,7 @@ from typing import Callable
 
 from ratifact import __version__, build, delegacion, modelos, procesos, retirado, rutas
 from ratifact import config as _cfg
-from ratifact import doctor_espacio_temporal as _espacio_temporal
+from ratifact import doctor_espacio_temporal as _espacio_temporal, doctor_lineas_base
 from ratifact.config import _ruta_config
 from ratifact.esquema import VERSION_ESQUEMA
 from ratifact.doctor_plataforma import _es_wsl, _plataforma
@@ -107,6 +107,7 @@ def _proyectos(plan, acciones: list[str]) -> list[str]:
                    f"    integrations: {', '.join(p.integraciones) or 'none detected'}",
                    f"    models: {modelos.describir(p.entrada, inst.config)} · delegation="
                    "{} ({})".format(*delegacion.efectiva(p.entrada, None, inst.config)[:2])]
+        lineas += doctor_lineas_base.lineas(p.entrada, p.codigo)
         valor = p.entrada.get(delegacion.CLAVE)
         if valor is not None and valor not in delegacion.POLITICAS:
             acciones.append(f"{p.nombre}: invalid `delegation` {valor!r} in projects.json (valid: "

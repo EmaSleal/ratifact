@@ -63,7 +63,11 @@ repository of its own), detects the test command and returns two texts to paste:
 
 `project_instructions("my-app")` returns them again at any time. The projects folder is `~/Projects` unless
 `RATIFACT_BASE` says otherwise; `RATIFACT_CONFIG` and `RATIFACT_LOG` override the configuration and the usage log, and
-`RATIFACT_CLAUDE_CODE_TEMP` overrides the Claude Code temporary folder that `ratifact doctor` reviews.
+`RATIFACT_CLAUDE_CODE_TEMP` overrides the Claude Code temporary folder that `ratifact doctor` reviews. Without it, the
+folder is resolved in this order (first match wins): `CLAUDE_CODE_TMPDIR` (if non-empty) → `<value>/claude-<uid>`; on Linux,
+`TMPDIR` (if non-empty) → `<value>/claude-<uid>`; otherwise `/tmp/claude-<uid>`. doctor prints the folder and the rule used
+(`RATIFACT_CLAUDE_CODE_TEMP`, `CLAUDE_CODE_TMPDIR`, `TMPDIR` or `default`); the location follows the Claude Code
+documentation for macOS and Linux (Windows is not covered).
 
 ## /run-task
 
@@ -146,7 +150,7 @@ offer them runs the roles on the session's model. See [Model routing](#model-rou
 |---|---|
 | `ratifact serve` | The MCP server over stdio (what the clients launch). |
 | `ratifact install [--apply] [--client NAME]` | Configures the MCP clients and links /run-task (plan unless `--apply`). |
-| `ratifact doctor` | Read-only diagnosis: version and where it runs from, configuration, each project's code, memory, schema and git status, integrations, the state of each client (configured with ratifact / old configuration / not configured / not found), the build id, whether a local source is newer than the installation, the running `ratifact serve` processes that started before it (see [Version drift](#version-drift)), Claude Code temporary-space usage (`/tmp/claude-<uid>/`, checked on Linux and overridden by `RATIFACT_CLAUDE_CODE_TEMP`; file names that look like data dumps or env files raise a warning, certificate and key names are only listed, names are a hint and never a guarantee, and a walk cut short shows sizes as "at least" and counts as a warning), and pending actions. Exit code 1 if something is pending. |
+| `ratifact doctor` | Read-only diagnosis: version and where it runs from, configuration, each project's code, memory, schema and git status, integrations, its configured `main_branch` and `size_baseline` (per repository in multi-repo projects) and whether the baseline file exists on the main branch (information only: no pending action, no exit code change), the state of each client (configured with ratifact / old configuration / not configured / not found), the build id, whether a local source is newer than the installation, the running `ratifact serve` processes that started before it (see [Version drift](#version-drift)), Claude Code temporary-space usage (folder and the rule that chose it: `RATIFACT_CLAUDE_CODE_TEMP`, `CLAUDE_CODE_TMPDIR`, `TMPDIR` on Linux, or `/tmp/claude-<uid>/`; a missing folder is reported with the rule used; file names that look like data dumps or env files raise a warning, certificate and key names are only listed, names are a hint and never a guarantee, and a walk cut short shows sizes as "at least" and counts as a warning), and pending actions. Exit code 1 if something is pending. |
 | `ratifact upgrade [--apply]` | One-time upgrade from memoria-proyectos (below). |
 | `ratifact report [--days N] [--project P] [--log PATH]` | Usage summary from the local telemetry log (`~/.local/state/ratifact/uso.jsonl`: tool, size, duration and error of each call — never content). |
 | `ratifact --version` | Installed version. |
