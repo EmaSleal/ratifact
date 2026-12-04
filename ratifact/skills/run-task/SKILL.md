@@ -39,6 +39,17 @@ The project name in `ratifact` is in this repository's `CLAUDE.md` / `AGENTS.md`
 - If the `in_progress` response brought a **"Delegation"** block, follow it: with `required` it is an instruction (you orchestrate; explore, write and verify workers do the work), with `suggested` it is a suggestion. The task's delegation policy was decided when it was planned; you do not decide whether to delegate.
 - If it brought a **"Model routing"** block, follow it whenever you delegate to a sub-agent: use the model it gives for that role (explore, write, verify). Roles without a model, or a client that cannot choose the model of sub-agents, use the session's model.
 - Every brief you give a worker is self-sufficient: it includes what the worker needs from the spec (goal, acceptance criteria, files, out of scope) and from the applicable decisions, and it says explicitly that the worker must not call ratifact tools (no `get_context`, no `read_task`, no `read_document` on the memory).
+- Brief structure (applies with any delegation policy, including `off` when you delegate anyway). Every brief to a worker starts with an intent block of 2 to 4 lines (what the task seeks and what for, taken from the spec's Goal); paths, commands and prohibitions come after. Cite each applicable decision with its rule, never only its identifier (one or two lines of what it requires). Before sending a brief, check it against the spec: it adds no hints, preferences or defaults that decide something the spec leaves open; list what is undecided as an open question for the worker to report. Tell the worker that if the spec or the brief contradicts the intent or an applicable decision, it must stop and report instead of following the letter. The brief still carries the full spec, not a summary. Start of a well-formed brief (generic example):
+
+```
+Intent: add a CSV export of invoices to the billing screen, so accountants can
+load them into a spreadsheet without retyping. Done when the export matches the
+on-screen totals.
+Decisions: "Money is stored in cents" — amounts are integers; format them only
+at the output edge. Rule: never use floats for money.
+Open question (report it, do not decide it): which delimiter should the file use?
+Files: app/billing/export.py, tests/test_export.py. Out of scope: PDF export.
+```
 
 ## 3. Verify
 Run the command in the spec's **"How to verify"** section, from the repository root, and keep the summary (pass/fail per suite). If the spec has no command, use the one in `CLAUDE.md` / `AGENTS.md`; if there is none either, ask me before considering the task verified. Go over every acceptance criterion and mark which one is met and how it was verified.

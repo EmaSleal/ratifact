@@ -62,6 +62,15 @@ def efectiva(entrada: dict, tarea: dict | None = None, config: Path | None = Non
     return politica, origen, avisos
 
 
+ESTRUCTURA_ENCARGO = (
+    "Every brief to a worker starts with an intent block of 2 to 4 lines (what the task seeks and what for, from the "
+    "Goal); paths, commands and prohibitions come after. Cite each applicable decision with its rule, never only its "
+    "identifier (one or two lines of what it requires). Before sending a brief, check it against the spec: it adds no "
+    "hints, preferences or defaults that decide something the spec leaves open; list what is undecided as an open "
+    "question for the worker to report. Tell the worker that if the spec or the brief contradicts the intent or an "
+    "applicable decision, it must stop and report instead of following the letter.")
+
+
 def _modelo(rol: str, efectivos: dict) -> str:
     return efectivos[rol][0] if rol in efectivos else "session model"
 
@@ -84,6 +93,7 @@ def bloque(entrada: dict, tarea: dict | None = None) -> str:
                   "It also reports the structural findings of the diff according to the Verify section of /run-task; "
                   "it does not fail the task for them unless an acceptance criterion requires it.",
                   "- Every brief carries the full task spec (criteria, amendments, out of scope), not a summary.",
+                  f"- {ESTRUCTURA_ENCARGO}",
                   "- If the verify model is not available (usage limit or API error), re-run the verification in a "
                   "new verify worker with another available model other than the writer's, declare its role/model in "
                   "Workers and give the reason in the note. Verification is never skipped.",
@@ -97,7 +107,8 @@ def bloque(entrada: dict, tarea: dict | None = None) -> str:
                   f"({m['explore']}), implementation to write workers ({m['write']}) and verification to a verify "
                   f"worker that did not see the implementation ({m['verify']}); the verify worker may also report structural "
                   f"findings of the diff (Verify section of /run-task), without failing the task for them. Report `Workers: <role>/<model>×<n>, "
-                  "…`, or `Workers: none — reason: <why>` if you did not delegate."]
+                  "…`, or `Workers: none — reason: <why>` if you did not delegate. "
+                  + ESTRUCTURA_ENCARGO]
     lineas += [f"⚠ {a}" for a in avisos]
     return "\n".join(lineas)
 

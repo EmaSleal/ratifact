@@ -240,7 +240,7 @@ task that touches security, is cross-cutting, or depends on diagnosing a cause t
 - `required`: `update_task(..., "in_progress")` returns an imperative "Delegation" block — the main session
   orchestrates and does not write the code; exploration in an explore worker, implementation in write workers,
   verification in a verify worker that did not see the implementation, each with its role's model (or the session's);
-  briefs carry the full spec; the orchestrator reviews the complete diff before `in_review`; after two failed
+  briefs carry the full spec, start with the task's intent, state each applicable decision's rule, add no defaults the spec leaves open, and tell the worker to stop and report on contradictions; the orchestrator reviews the complete diff before `in_review`; after two failed
   verifications the orchestrator takes over and declares `escalated: write`.
 - `suggested`: the block is a suggestion. `off`: no delegation block.
 - The result carries its own line, separate from `Integrations used:` (which lists integrations only, never role
