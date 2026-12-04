@@ -7,7 +7,7 @@ CARPETAS = {"decisions": ".project/decisions", "pending": ".project/pending", "t
 
 def _crear(srv, titulo_d="Decisión de prueba", tema="Tema de prueba", titulo_t="Tarea de prueba"):
     assert not srv.propose_decision(project="demo", title=titulo_d, decision="d", rationale="r").startswith("ERROR")
-    assert not srv.add_pending(project="demo", topic=tema, context="c").startswith("ERROR")
+    assert not srv.add_pending(project="demo", topic=tema, context="c", kind="actionable", next="Resolver").startswith("ERROR")
     assert not srv.create_task(project="demo", title=titulo_t, goal="g", acceptance_criteria="- a").startswith("ERROR")
 
 
@@ -56,6 +56,6 @@ def test_search_conserva_ruta_y_titulo_completo(srv, proyecto):
 
 def test_contexto_pendientes_abiertos_sin_cambios(srv, proyecto):
     _crear(srv, tema="b" * 101)
-    srv.add_pending(project="demo", topic="c" * 100, context="c")
+    srv.add_pending(project="demo", topic="c" * 100, context="c", kind="actionable", next="Resolver")
     ctx = srv.get_context(project="demo")
-    assert f"- P-001 · {'b' * 99}… (" in ctx and f"- P-002 · {'c' * 100} (" in ctx
+    assert f"- P-001 · {'b' * 99}… → Resolver" in ctx and f"- P-002 · {'c' * 100} → Resolver" in ctx

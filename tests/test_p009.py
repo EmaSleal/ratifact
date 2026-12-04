@@ -103,7 +103,7 @@ def test_confirmar_decision_adr_01_no_toca_adr_010(srv, proyecto):
 
 def test_cerrar_pendiente_p_1_es_exacto(srv, proyecto):
     for i in range(1, 11):
-        srv.add_pending(project="demo", topic=f"Tema {i}", context="c")
+        srv.add_pending(project="demo", topic=f"Tema {i}", context="c", kind="actionable", next=f"Paso {i}")
     assert srv.close_pending(project="demo", id="p-1", resolution="listo").startswith("P-001 → closed")
     assert "status: open" in next((proyecto["mem"] / "pending").glob("P-010-*.md")).read_text()
     assert srv.close_pending(project="demo", id="P-11", resolution="x") == "ERROR: P-011 does not exist."

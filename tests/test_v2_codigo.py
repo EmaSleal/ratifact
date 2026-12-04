@@ -62,7 +62,7 @@ def test_en_curso_en_ingles_trae_la_guia_de_integraciones(srv, proyecto):
 
 
 def test_merged_en_ingles_recuerda_los_pendientes(srv, proyecto):
-    srv.add_pending(project="demo", topic="Parry", context="c")
+    srv.add_pending(project="demo", topic="Parry", context="c", kind="actionable", next="Resolver")
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c", resolves="P-1 (partial)")
     assert "P-001 (partial) is still open" in srv.update_task(project="demo", id="T-001", status="merged")
 
@@ -90,7 +90,7 @@ def test_registros_nuevos_en_formato_v2(srv, proyecto):
     srv.accept_decision(project="demo", id="ADR-1", user_quote="sí")
     srv.propose_decision(project="demo", title="B", decision="d", rationale="j")
     srv.reject_decision(project="demo", id="ADR-2", reason="no va")
-    srv.add_pending(project="demo", topic="P", context="c", owner="Ema")
+    srv.add_pending(project="demo", topic="P", context="c", kind="actionable", next="Resolver", owner="Ema")
     srv.close_pending(project="demo", id="P-1", resolution="listo")
     srv.log_session(project="demo", summary="hecho")
     mem = proyecto["mem"]
@@ -171,7 +171,7 @@ def test_analizar_uso_higiene_y_arranque_con_memoria_v1_y_v2(srv, proyecto_v1, e
     """'demo' queda en v1 (nadie la abrió con el servidor nuevo); 'ing' es v2. Ambas aparecen en la higiene."""
     p = _proyecto_en_ingles(entorno)
     srv.init_memory(project="ing")
-    srv.add_pending(project="ing", topic="Abierto", context="c")
+    srv.add_pending(project="ing", topic="Abierto", context="c", kind="actionable", next="Resolver")
     srv.create_task(project="ing", title="T", goal="cubre P-001", acceptance_criteria="c", resolves="P-1")
     srv.update_task(project="ing", id="T-1", status="merged")
     assert (proyecto_v1["mem"] / "tareas").is_dir() and not (proyecto_v1["mem"] / "tasks").exists()   # sigue v1
@@ -193,7 +193,7 @@ def test_analizar_uso_higiene_y_arranque_con_memoria_v1_y_v2(srv, proyecto_v1, e
 @pytest.fixture
 def con_registros(srv, proyecto):
     srv.create_task(project="demo", title="Uno", goal="o", acceptance_criteria="c")
-    srv.add_pending(project="demo", topic="Abierto", context="c")
+    srv.add_pending(project="demo", topic="Abierto", context="c", kind="actionable", next="Resolver")
     srv.log_session(project="demo", summary="hecho")
     return proyecto
 

@@ -4,11 +4,13 @@ watcher. Alimenta la resolución de ids de leer_documento, el listado de registr
 los pendientes abiertos de obtener_contexto."""
 from __future__ import annotations
 
+import datetime as _dt
 import re
 import unicodedata
 from pathlib import Path
 from typing import NamedTuple
 
+from ratifact import registros as _registros
 from ratifact.config import MEM, ErrorMemoria, _mem
 from ratifact.registros import _buscar_registro, _clave_id, _leer_registro, _normalizar_id
 from ratifact.vocabulario import CARPETAS_V1, DECISIONES, PENDIENTES, TAREAS
@@ -27,6 +29,9 @@ class Registro(NamedTuple):
     estado: str
     ruta: str        # relativa al proyecto: ".project/<carpeta>/<archivo>"
     fecha: str = ""  # fecha de creación del frontmatter (AAAA-MM-DD)
+    kind: str = ""   # clase GTD del pendiente: actionable | waiting | incubated | ""
+    next: str = ""   # siguiente acción / qué se espera / versión objetivo
+    review: str = "" # fecha de revisión (AAAA-MM-DD) cuando waiting trae sufijo review:
 
 
 def _registros_de(mem: Path, prefijo: str) -> list[Registro]:
@@ -39,7 +44,8 @@ def _registros_de(mem: Path, prefijo: str) -> list[Registro]:
         meta, _ = _leer_registro(p)
         id_ = _normalizar_id(meta.get("id") or re.match(rf"{prefijo}-\d+", p.name).group(0))
         filas.append(Registro(id_, tipo, meta.get("title") or meta.get("topic", ""), meta.get("status", ""),
-                              f"{MEM}/{carpeta}/{p.name}", meta.get("date", "")))
+                              f"{MEM}/{carpeta}/{p.name}", meta.get("date", ""),
+                              meta.get("kind", ""), meta.get("next", ""), meta.get("review", "")))
     return filas
 
 
@@ -66,15 +72,51 @@ def _linea_compacta(r: Registro) -> str:
     return f"{r.id} · {r.estado} · {_titulo_acotado(r.titulo)}"
 
 
+def _revision_vencida(review: str, hoy: _dt.date) -> bool:
+    if not review:
+        return False
+    try:
+        return _dt.date.fromisoformat(review.strip()) < hoy
+    except ValueError:
+        return False
+
+
 def _bloque_pendientes(proyecto: str) -> str:
-    """Pendientes abiertos para obtener_contexto (ADR-026): una línea por pendiente, en orden numérico de id, desde el
-    catálogo (sin extracto ni dueño). OPEN.md sigue en disco con su formato; el arranque ya no lo incluye."""
+    """Pendientes abiertos para get_context (ADR-026, ADR-061) agrupados por clase GTD en orden numérico de id dentro
+    de cada grupo, omitiendo los grupos vacíos. OPEN.md sigue en disco con su formato."""
     abiertos = [r for r in _registros_en(proyecto, "P") if r.estado == "open"]
     lineas = [f"# Open items ({len(abiertos)})"]
+    if not abiertos:
+        return lineas[0]
+    grupos: dict[str, list[Registro]] = {"actionable": [], "waiting": [], "incubated": [], "unclassified": []}
     for r in abiertos:
-        lineas.append(f"- {r.id} · {_titulo_acotado(r.titulo)} ({r.fecha})")
-    if abiertos:
-        lineas.append(f'Detail: read_document("{proyecto}", "P-NNN")')
+        clave = r.kind if r.kind in ("actionable", "waiting", "incubated") else "unclassified"
+        grupos[clave].append(r)
+    if grupos["actionable"]:
+        lineas.append(f"## Actionable ({len(grupos['actionable'])})")
+        for r in grupos["actionable"]:
+            lineas.append(f"- {r.id} · {_titulo_acotado(r.titulo)} → {_titulo_acotado(r.next)}")
+    if grupos["waiting"]:
+        hoy = _registros._ahora().date()
+        lineas.append(f"## Waiting ({len(grupos['waiting'])})")
+        for r in grupos["waiting"]:
+            marca = "⚠ " if _revision_vencida(r.review, hoy) else ""
+            lineas.append(f"{marca}- {r.id} · {_titulo_acotado(r.titulo)} → {_titulo_acotado(r.next)}")
+    if grupos["incubated"]:
+        conteo: dict[str, int] = {}
+        for r in grupos["incubated"]:
+            version = r.next.strip()
+            conteo[version] = conteo.get(version, 0) + 1
+        partes = [f"{_titulo_acotado(v)}: {conteo[v]}" for v in sorted(v for v in conteo if v)]
+        if conteo.get("", 0):
+            partes.append(f"no version: {conteo['']}")
+        lineas.append(f"## Incubated ({len(grupos['incubated'])})")
+        lineas.append(" · ".join(partes))
+    if grupos["unclassified"]:
+        lineas.append(f"## Unclassified ({len(grupos['unclassified'])})")
+        for r in grupos["unclassified"]:
+            lineas.append(f"- {r.id} · {_titulo_acotado(r.titulo)} ({r.fecha})")
+    lineas.append(f'Detail: read_document("{proyecto}", "P-NNN")')
     return "\n".join(lineas)
 
 

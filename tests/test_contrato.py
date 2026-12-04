@@ -72,7 +72,7 @@ def test_descripciones_normalizadas_al_registrar(srv):
     el mismo texto en Python 3.10 a 3.14."""
     import inspect
     herramientas = asyncio.run(srv.mcp.list_tools())
-    assert len(herramientas) == 28
+    assert len(herramientas) == 29
     for t in herramientas:
         assert t.description and t.description == inspect.cleandoc(t.description), t.name
         assert "\n    " not in t.description, t.name
@@ -97,25 +97,26 @@ def _cargar(ruta: Path) -> dict:
     return json.loads(ruta.read_text(encoding="utf-8"))
 
 
-def test_mapeo_de_nombres_completo_y_solo_dos_herramientas_nuevas():
+def test_mapeo_de_nombres_completo_y_herramientas_nuevas():
     from ratifact.vocabulario import HERRAMIENTAS_NUEVAS, HERRAMIENTAS_V0, PROMPTS_V0
     viejo, nuevo = _cargar(INSTANTANEA_V0), _cargar(INSTANTANEA)
     viejas = [h["nombre"] for h in viejo["herramientas"]]
     nuevas = {h["nombre"] for h in nuevo["herramientas"]}
-    assert len(viejas) == 26 and len(nuevas) == 28
+    assert len(viejas) == 26 and len(nuevas) == 29
     destinos = [HERRAMIENTAS_V0[v] for v in viejas]                  # KeyError = herramienta vieja sin mapeo
     assert len(set(destinos)) == len(destinos) == 26                 # cada una a exactamente una nueva, sin choques
     assert set(destinos) <= nuevas
-    assert nuevas - set(destinos) == set(HERRAMIENTAS_NUEVAS) == {"amend_task", "read_task"}
+    assert nuevas - set(destinos) == set(HERRAMIENTAS_NUEVAS) == {"amend_task", "read_task", "classify_pending"}
     assert {PROMPTS_V0[p["nombre"]] for p in viejo["prompts"]} == {p["nombre"] for p in nuevo["prompts"]}
 
 
 # Parámetros nuevos agregados después de la instantánea v0 (ya en inglés, sin nombre v0 que traducir).
 POSTERIORES_A_V0 = {
     "actualizar_proyecto": {"models", "delegation", "main_branch", "size_baseline"},
+    "registrar_pendiente": {"kind", "next"},
     "registrar_proyecto": {"main_branch", "size_baseline"},
     "registrar_tarea": {"delegation"},
-}  # T-014, T-015, T-035
+}  # T-014, T-015, T-035, T-037
 
 
 def test_ningun_nombre_ni_parametro_en_espanol_queda_expuesto():
@@ -140,7 +141,7 @@ def test_ningun_nombre_ni_parametro_en_espanol_queda_expuesto():
 #     from tests.test_contrato import sin_descripciones, serializar; \
 #     print(hashlib.sha256(serializar(sin_descripciones(json.load(sys.stdin))).encode()).hexdigest())"
 # (no depende de git al correr la prueba).
-SHA256_CONTRATO_MAIN_SIN_DESCRIPCIONES = "47b757c072ccf6490d76f5491b8145f69b8918e65875c934059f6ce3ff9bcc95"
+SHA256_CONTRATO_MAIN_SIN_DESCRIPCIONES = "4317fc4efcbb7f215363fd9a0554c4717010af683ca60194933344d569a3e085"
 
 
 def sin_descripciones(valor):
@@ -160,4 +161,4 @@ def test_contrato_sin_descripciones_identico_a_main():
     datos = json.loads(INSTANTANEA.read_text(encoding="utf-8"))
     canonico = serializar(sin_descripciones(datos))
     assert hashlib.sha256(canonico.encode("utf-8")).hexdigest() == SHA256_CONTRATO_MAIN_SIN_DESCRIPCIONES
-    assert len(datos["herramientas"]) == 28
+    assert len(datos["herramientas"]) == 29

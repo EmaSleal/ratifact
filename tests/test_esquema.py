@@ -64,7 +64,7 @@ def test_cadena_de_migraciones_en_orden(srv, proyecto_v1, monkeypatch):
         return ["nuevo.md agregado"]
     monkeypatch.setattr(esquema, "VERSION_ESQUEMA", 3)
     monkeypatch.setattr(esquema, "MIGRACIONES", {**srv.MIGRACIONES, 2: a_v2, 3: a_v3})
-    srv.add_pending(project="demo", topic="T", context="c")
+    srv.add_pending(project="demo", topic="T", context="c", kind="actionable", next="hacer")
     mem = proyecto_v1["mem"]
     assert llamadas == [2, 3] and _version(mem) == 3
     assert json.loads((mem / "esquema.json").read_text()) == {"version": 3}           # el centinela acompaña
@@ -74,7 +74,7 @@ def test_cadena_de_migraciones_en_orden(srv, proyecto_v1, monkeypatch):
                                                  capture_output=True, text=True).stdout
     assert "pre-v3" in subprocess.run(["git", "-C", str(mem), "tag"], capture_output=True, text=True).stdout
     assert "nuevo.md" in subprocess.run(["git", "-C", str(mem), "ls-files"], capture_output=True, text=True).stdout
-    srv.add_pending(project="demo", topic="T2", context="c")      # ya al día: no migra de nuevo
+    srv.add_pending(project="demo", topic="T2", context="c", kind="actionable", next="hacer")      # ya al día: no migra de nuevo
     assert llamadas == [2, 3]
 
 

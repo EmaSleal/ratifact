@@ -58,11 +58,19 @@
       "nombre": "accept_decisions"
     },
     {
-      "descripcion": "Records an open question or unresolved topic. Idempotent: if a pending item with this topic\n(ignoring case and spaces) was created in the last minutes AND is STILL 'open', nothing new is created and the\nexisting id is returned. If that item was already closed, a human already intervened, so a new one is recorded.",
+      "descripcion": "Records an open question or unresolved topic with a required GTD classification (`kind` and `next`).\nValid `kind` values and what goes in `next`:\n- `actionable`: concrete next action to take (non-empty).\n- `waiting`: what or whom we are waiting for (non-empty); optionally end with `review: YYYY-MM-DD` to store a\n  review date and flag it when overdue.\n- `incubated`: target version (e.g. `1.1`), or empty string for no target version.\nIdempotent: if a pending item with this topic (ignoring case and spaces) was created in the last minutes AND is\nSTILL 'open', nothing new is created and the existing id is returned. If that item was already closed, a human\nalready intervened, so a new one is recorded.",
       "esquema_entrada": {
         "properties": {
           "context": {
             "title": "Context",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "next": {
+            "title": "Next",
             "type": "string"
           },
           "owner": {
@@ -82,7 +90,9 @@
         "required": [
           "project",
           "topic",
-          "context"
+          "context",
+          "kind",
+          "next"
         ],
         "title": "add_pendingArguments",
         "type": "object"
@@ -125,6 +135,38 @@
         "type": "object"
       },
       "nombre": "amend_task"
+    },
+    {
+      "descripcion": "Reclassifies an open pending item, updating its `kind`, `next`, and optional `review` date and logging the\nprevious classification in the body.\nValid `kind` values and what goes in `next`:\n- `actionable`: concrete next action to take (non-empty).\n- `waiting`: what or whom we are waiting for (non-empty); optionally end with `review: YYYY-MM-DD` to store a\n  review date (removed if the new classification has none).\n- `incubated`: target version (e.g. `1.1`), or empty string for no target version.",
+      "esquema_entrada": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "next": {
+            "title": "Next",
+            "type": "string"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "id",
+          "kind",
+          "next"
+        ],
+        "title": "classify_pendingArguments",
+        "type": "object"
+      },
+      "nombre": "classify_pending"
     },
     {
       "descripcion": "Closes a pending item (status 'closed'). If the resolution produced a decision, give its decision_id.",
@@ -275,7 +317,7 @@
       "nombre": "decide_proposals"
     },
     {
-      "descripcion": "Start of a chat: returns INDEX.md and the open items (one line each: id, topic, date; read the detail with\nread_document). Call it before answering.\nThe first line is `ratifact <build>` (version + content hash of the running server). Below it, a ⚠ line when\nthis server process is older than the installation on disk (restart the client) or when the local source it was\ninstalled from is newer than the installation (reinstall).\nProposed decisions are listed with their age and oldest items are flagged for a small decision batch.\nAt the end, if optional integrations are active (codegraph, gentle-ai, engram…), one line listing them and their\nplanning guidance; that guidance is conditional: follow it only if you have their tools.",
+      "descripcion": "Start of a chat: returns INDEX.md and the open items grouped by class (actionable and waiting with their next\nstep, incubated as counts per target version, unclassified with date; read the detail with read_document). Call it\nbefore answering.\nThe first line is `ratifact <build>` (version + content hash of the running server). Below it, a ⚠ line when\nthis server process is older than the installation on disk (restart the client) or when the local source it was\ninstalled from is newer than the installation (reinstall).\nProposed decisions are listed with their age and oldest items are flagged for a small decision batch.\nAt the end, if optional integrations are active (codegraph, gentle-ai, engram…), one line listing them and their\nplanning guidance; that guidance is conditional: follow it only if you have their tools.",
       "esquema_entrada": {
         "properties": {
           "project": {

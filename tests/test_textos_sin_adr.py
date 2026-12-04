@@ -167,8 +167,10 @@ def test_respuestas_de_las_herramientas_sin_adr(srv, proyecto, entorno):
     llamar("review_proposals", project="demo", summary=True)
     llamar("accept_decision", project="demo", id="ADR-001", user_quote="sí, acepto")
     # pendientes y sesiones
-    llamar("add_pending", project="demo", topic="tema", context="c")
-    llamar("add_pending", project="demo", topic="tema", context="c")                              # idempotente
+    llamar("add_pending", project="demo", topic="tema", context="c", kind="actionable", next="hacer")
+    llamar("add_pending", project="demo", topic="tema", context="c", kind="actionable", next="hacer")      # idempotente
+    llamar("classify_pending", project="demo", id="P-001", kind="waiting", next="esperar · review: 2026-12-01")
+    assert "ERROR" in llamar("classify_pending", project="demo", id="P-001", kind="otro", next="x")
     llamar("log_session", project="demo", summary="s")
     # tareas: integración, enrutamiento, delegación y validación de Workers
     llamar("create_task", project="demo", title="Hacer Y", goal="g", acceptance_criteria="c", decisions="ADR-001",

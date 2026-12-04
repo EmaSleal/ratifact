@@ -179,7 +179,7 @@ def test_memoria_sigue_funcionando_si_la_ruta_del_codigo_desaparece(srv, proyect
     llama _raiz(proyecto, verificar_existe=False))."""
     shutil.rmtree(proyecto["repo"])
 
-    salida = srv.add_pending(project="demo", topic="T", context="c")
+    salida = srv.add_pending(project="demo", topic="T", context="c", kind="actionable", next="hacer")
     assert not salida.startswith("ERROR"), salida
 
     salida = srv.propose_decision(project="demo", title="D", decision="d", rationale="j")

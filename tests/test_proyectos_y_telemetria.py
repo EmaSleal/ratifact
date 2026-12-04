@@ -52,7 +52,7 @@ def test_config_heredada_con_memoria_interna_avisa_como_migrar(srv, entorno):
     repo = crear_repo(entorno["base"] / "viejo")
     Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"]).write_text(json.dumps(
         {"viejo": {"ruta": str(repo), "memoria": str(repo / ".project")}}))
-    salida = srv.add_pending(project="viejo", topic="t", context="c")
+    salida = srv.add_pending(project="viejo", topic="t", context="c", kind="actionable", next="hacer")
     assert salida.startswith("ERROR:") and ".ratifact/viejo" in salida
     assert "invalid configuration" in srv.list_projects()
 
@@ -74,7 +74,7 @@ def test_sin_clave_memoria_la_vieja_en_memorias_se_sigue_encontrando(srv, entorn
     vieja = entorno["base"] / ".memorias" / "legado"
     vieja.mkdir(parents=True)
     srv.init_memory(project="legado")
-    assert "P-001 recorded" in srv.add_pending(project="legado", topic="t", context="c")
+    assert "P-001 recorded" in srv.add_pending(project="legado", topic="t", context="c", kind="actionable", next="hacer")
     assert list((vieja / "pending").glob("P-001-*.md")) and not (entorno["base"] / ".ratifact" / "legado").exists()
 
 
@@ -99,7 +99,7 @@ def test_falla_inesperada_se_registra_como_interna(srv, proyecto, entorno, monke
     def rota(*a, **k):
         raise OSError("disco lleno")
     monkeypatch.setattr(pendientes_sesiones, "_regenerar_vistas", rota)
-    salida = srv.add_pending(project="demo", topic="t", context="c")
+    salida = srv.add_pending(project="demo", topic="t", context="c", kind="actionable", next="hacer")
     assert salida.startswith("ERROR (internal): OSError")
     fila = json.loads(Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]).read_text().splitlines()[-1])
     assert fila["tipo_error"] == "interno"
