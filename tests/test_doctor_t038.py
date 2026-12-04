@@ -140,14 +140,14 @@ def _nuevas(lineas):
     return [l for l in lineas if "main_branch" in l or "size_baseline" in l]
 
 
-def test_ambos_campos_con_baseline_presente(tmp_path):
+def test_ambos_campos_con_baseline_presente(tmp_path, entorno):
     repo = _repo(tmp_path / "code")
     lineas, acciones = _informe(tmp_path, repo, ENTRADA_PROD)
     assert _nuevas(lineas) == ["    main_branch: prod", "    size_baseline: docs/tamano.md (found in prod)"]
     assert acciones == _sin_campos(tmp_path, repo, ENTRADA_PROD)
 
 
-def test_baseline_ausente_en_la_rama_avisa(tmp_path):
+def test_baseline_ausente_en_la_rama_avisa(tmp_path, entorno):
     repo = _repo(tmp_path / "code")
     entrada = {"main_branch": "prod", "size_baseline": "docs/otro.md"}
     lineas, acciones = _informe(tmp_path, repo, entrada)
@@ -155,14 +155,14 @@ def test_baseline_ausente_en_la_rama_avisa(tmp_path):
     assert acciones == _sin_campos(tmp_path, repo, entrada)
 
 
-def test_rama_principal_inexistente(tmp_path):
+def test_rama_principal_inexistente(tmp_path, entorno):
     repo = _repo(tmp_path / "code", rama="dev")
     lineas, acciones = _informe(tmp_path, repo, ENTRADA_PROD)
     assert _nuevas(lineas)[1] == "    size_baseline: docs/tamano.md (main branch not found)"
     assert acciones == _sin_campos(tmp_path, repo, ENTRADA_PROD)
 
 
-def test_sin_campos_no_hay_lineas_nuevas(tmp_path):
+def test_sin_campos_no_hay_lineas_nuevas(tmp_path, entorno):
     repo = _repo(tmp_path / "code")
     lineas, _ = _informe(tmp_path, repo, {})
     assert _nuevas(lineas) == []
@@ -170,7 +170,7 @@ def test_sin_campos_no_hay_lineas_nuevas(tmp_path):
     assert len(_nuevas(con_campos)) == 2 and len(con_campos) == len(lineas) + 2
 
 
-def test_varios_repositorios_por_repo(tmp_path):
+def test_varios_repositorios_por_repo(tmp_path, entorno):
     raiz = tmp_path / "multi"
     _repo(raiz / "api")
     _repo(raiz / "web", rama="main")
@@ -192,7 +192,7 @@ def test_carpeta_que_no_es_git_no_falla(tmp_path):
     assert _nuevas(lineas) == ["    size_baseline: a.md (not a git repository)"]
 
 
-def test_la_comprobacion_no_toca_arbol_ni_indice(tmp_path):
+def test_la_comprobacion_no_toca_arbol_ni_indice(tmp_path, entorno):
     repo = _repo(tmp_path / "code")
     (repo / "suelto.txt").write_text("y")
     (repo / "docs" / "tamano.md").write_text("cambiado\n")
