@@ -20,13 +20,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from ratifact import app, cli, config, esquema, plantillas, prompts, registros  # noqa: E402
-from ratifact.herramientas import (contexto_documentos, decisiones, pendientes_sesiones,  # noqa: E402
-                                   proyectos, tareas, tareas_brief)
+from ratifact.herramientas import (contexto_documentos, decisiones, objetivos,  # noqa: E402
+                                   pendientes_sesiones, proyectos, tareas, tareas_brief)
 
 # Reexporta herramientas, constantes y ayudantes de todos los módulos, para quien importe `servidor` (p. ej. las
 # pruebas). Reemplazar un nombre aquí no afecta a quien lo usa: hay que reemplazarlo en el módulo donde se busca.
-for _modulo in (config, registros, esquema, plantillas, app, contexto_documentos, decisiones, pendientes_sesiones,
-                tareas, tareas_brief, proyectos, prompts):
+for _modulo in (config, registros, esquema, plantillas, app, contexto_documentos, decisiones, objetivos,
+                pendientes_sesiones, tareas, tareas_brief, proyectos, prompts):
     globals().update({k: v for k, v in vars(_modulo).items() if not k.startswith("__")})
 del _modulo
 

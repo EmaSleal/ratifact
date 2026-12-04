@@ -18,7 +18,7 @@ from ratifact.esquema import _bloqueo, _idioma_contenido
 from ratifact.idioma import bloque_idioma_corto
 from ratifact.registros import (MARCA_DUPLICADO, VENTANA_IDEMPOTENCIA_MINUTOS, _buscar_registro, _commit,
                                 _escribir_registro, _hoy, _leer_registro, _normalizar_id)
-from ratifact.vocabulario import DECISIONES, TAREAS
+from ratifact.vocabulario import DECISIONES, OBJETIVOS, TAREAS
 
 ESTADOS_AMPLIABLES = ("todo", "changes_requested")
 SECCION_ENMIENDAS = "## Amendments"
@@ -184,12 +184,35 @@ def _decisiones_vigentes(mem, lineas: list[str]) -> list[str]:
     return salida[:primera] + [", ".join(actuales)] + salida[ultima + 1:]
 
 
+def _objetivo_vigente(mem, meta: dict, lineas: list[str]) -> list[str]:
+    """Inserta la línea del objetivo vinculado junto al Goal en el brief sin modificar el archivo en disco."""
+    obj_id = meta.get("objective", "").strip()
+    if not obj_id:
+        return lineas
+    id_ = _normalizar_id(obj_id)
+    try:
+        ruta = _buscar_registro(mem / OBJETIVOS, id_)
+    except ErrorMemoria:
+        linea_obj = f"Objective: {id_} (missing)"
+    else:
+        ometa, _ = _leer_registro(ruta)
+        estado = ometa.get("status", "unknown")
+        sufijo = "" if estado == "active" else f" ({estado})"
+        linea_obj = f"Objective: {id_} · {ometa.get('title', '')} → {ometa.get('metric', '')}{sufijo}"
+    salida = lineas.copy()
+    inicio = next((i for i, l in enumerate(salida) if l.strip() == "## Goal"), None)
+    if inicio is None:
+        return salida + ["", linea_obj]
+    return salida[:inicio + 1] + [linea_obj] + salida[inicio + 1:]
+
+
 @herramienta
 def read_task(project: str, id: str) -> str:
     """Working brief of a task, instead of reading the whole file: the frontmatter, the full spec (Goal, Acceptance
     criteria, Resolves, Applicable decisions, Files involved, Out of scope, Notes, Amendments, How to verify), every
     Amendment block, and the block relevant to the status in full (changes_requested → latest Review; in_review or
-    failed → latest Result block; in_progress → the latest Review it answers). Applicable decisions show each
+    failed → latest Result block; in_progress → the latest Review it answers). When the task links an objective,
+    its title, metric and current status (if closed) appear next to Goal. Applicable decisions show each
     decision's current status at read time. The brief also indexes every other Result/Review block (heading · line
     range · size), readable with read_document and that range."""
     def f():
@@ -200,7 +223,7 @@ def read_task(project: str, id: str) -> str:
         cuerpo_desde = _fin_frontmatter(lineas)
         fin_spec = next((i for i in range(cuerpo_desde, len(lineas)) if lineas[i].strip() in SECCIONES_RESULTADO),
                         len(lineas))
-        spec = _decisiones_vigentes(_mem(project), lineas[:fin_spec])
+        spec = _objetivo_vigente(_mem(project), meta, _decisiones_vigentes(_mem(project), lineas[:fin_spec]))
         partes = [f"(→ {relativa})\n" + "\n".join(spec).rstrip(),
                   bloque_idioma_corto(_idioma_contenido(_mem(project)))]
         bloques = _bloques(lineas, fin_spec + 1)

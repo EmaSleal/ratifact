@@ -2,9 +2,15 @@
 
 English: [README.md](README.md) (qué es, instalación, primer proyecto, /run-task, comandos, integraciones, upgrade).
 
-Servidor MCP local (29 herramientas): comando `ratifact serve` (paquete instalable, sección 0; `servidor.py` es su envoltorio hasta 1.1). Proyectos registrados: `projects.json`.
+Servidor MCP local (31 herramientas): comando `ratifact serve` (paquete instalable, sección 0; `servidor.py` es su envoltorio hasta 1.1). Proyectos registrados: `projects.json`.
 Desde la v1 el contrato está en inglés: herramientas, parámetros, descripciones y respuestas
 (`docs/v1-english-naming.md`). Pasos para usuarios existentes después de actualizar: `docs/upgrade-v1.md`.
+
+**Objetivos del proyecto:** cada proyecto puede mantener hasta 5 objetivos activos y medibles en
+`.project/objectives/` (`OBJ-NNN`), registrados con `add_objective` solo con las palabras literales del usuario y una
+métrica concreta, y cerrados como `achieved` o `dropped` con `close_objective` (sin reapertura). Los objetivos activos
+aparecen en `get_context` antes de los pendientes abiertos, y las tareas pueden vincularse a un objetivo activo con
+`create_task(..., objective="OBJ-NNN")` (visible junto al Goal en `read_task`).
 
 Variables de entorno: `RATIFACT_CONFIG` (projects.json), `RATIFACT_LOG` (telemetría), `RATIFACT_BASE` (carpeta de
 proyectos) y `RATIFACT_CLAUDE_CODE_TEMP` (carpeta temporal de Claude Code que revisa `ratifact doctor`; sin ella se resuelve en orden: `CLAUDE_CODE_TMPDIR` no vacía → `<valor>/claude-<uid>`; en Linux, `TMPDIR` no vacía → `<valor>/claude-<uid>`; si no, `/tmp/claude-<uid>`; doctor muestra la carpeta y la regla usada, y la ubicación sigue la documentación de Claude Code para macOS y Linux, Windows no está cubierto). Las anteriores `MEMORIA_PROYECTOS_*` siguen funcionando como respaldo hasta 1.1 (gana la nueva; el log del
@@ -551,6 +557,7 @@ vive en `ratifact/`; ningún módulo supera 300 líneas y no hay importaciones c
 | `ratifact/integraciones/` | Integraciones opcionales: `base.py` (descriptor `Integracion`, `FASES`), un módulo por integración (`codegraph.py`, `gentle_ai.py`, `engram.py`) y `registro.py` (`INTEGRACIONES`, detección en disco en cada llamada, guía para `get_context`/`create_task`/`update_task` y el parseo de `integraciones`). Agregar una = un módulo + registrarlo. Nunca llama a otros MCP. |
 | `ratifact/herramientas/contexto_documentos.py` | `list_projects`, `get_context`, `search`, `list_documents`, `read_document`, `create_document`, `update_document`, `update_index`. |
 | `ratifact/herramientas/decisiones.py` | `propose_decision`, `accept_decision`, `accept_decisions`, `review_proposals`, `decide_proposals`, `reject_decision`, `supersede_decision`. |
+| `ratifact/herramientas/objetivos.py` | `add_objective`, `close_objective`. |
 | `ratifact/herramientas/pendientes_sesiones.py` | `add_pending`, `classify_pending`, `close_pending`, `log_session`. |
 | `ratifact/estructura.py` | Aviso de archivos de código de más de 500 líneas en `create_task` leyendo la rama principal con git sin tocar el árbol de trabajo. |
 | `ratifact/linea_base.py` | Validación y lectura de `main_branch`/`size_baseline` por proyecto o repositorio, y comparación de línea base para `update_task(..., "in_review")`. |
@@ -564,4 +571,4 @@ herramienta y prompt); `tests/test_contrato.py` falla si cambia. Para regenerarl
 regenerar dos veces da los mismos bytes): `uv run --with pytest --with "mcp>=1.2,<2" python tests/test_contrato.py`.
 `tests/contrato_herramientas_v0.json` es la
 instantánea anterior al renombrado (v0, en español): la prueba comprueba que cada herramienta vieja tiene exactamente
-una nueva y que `amend_task`/`read_task`/`classify_pending` son las únicas agregadas.
+una nueva y que `amend_task`/`read_task`/`classify_pending`/`add_objective`/`close_objective` son las únicas agregadas.
