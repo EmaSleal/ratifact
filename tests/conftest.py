@@ -190,10 +190,19 @@ def sin_procesos_reales(request, monkeypatch):
                 monkeypatch.setattr(fn, "__defaults__", tuple((lambda: []) if d is real else d for d in fn.__defaults__))
 
 
+def aislar_espacio_temporal(monkeypatch, vacia):
+    """RATIFACT_CLAUDE_CODE_TEMP apunta a `vacia`; CLAUDE_CODE_TMPDIR y TMPDIR del entorno de quien corre pytest se
+    quitan para que, si una prueba borra la primera, la resolución no caiga en una carpeta real. TMPDIR solo se
+    quita de os.environ del proceso de prueba (monkeypatch lo restaura); pytest ya fijó sus carpetas temporales."""
+    monkeypatch.setenv("RATIFACT_CLAUDE_CODE_TEMP", str(vacia))
+    monkeypatch.delenv("CLAUDE_CODE_TMPDIR", raising=False)
+    monkeypatch.delenv("TMPDIR", raising=False)
+
+
 @pytest.fixture(autouse=True)
 def espacio_temporal_vacio(tmp_path_factory, monkeypatch):
     """El doctor no lee el espacio temporal real de Claude Code (/tmp/claude-<uid>): apunta a una carpeta vacía propia.
     Las pruebas que fijan RATIFACT_CLAUDE_CODE_TEMP o pasan su raíz lo siguen haciendo igual."""
     vacia = tmp_path_factory.mktemp("claude-temp-vacio")
-    monkeypatch.setenv("RATIFACT_CLAUDE_CODE_TEMP", str(vacia))
+    aislar_espacio_temporal(monkeypatch, vacia)
     return vacia

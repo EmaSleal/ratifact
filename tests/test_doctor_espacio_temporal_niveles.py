@@ -104,7 +104,7 @@ def test_complete_walk_has_no_minimums(tmp_path, monkeypatch):
     text, actions = _run(root, monkeypatch)
     assert "at least" not in text and "Total: 4 bytes" in text and "proj: 4 bytes" in text
     assert "partial" not in text.lower() and actions == []
-    assert "checked on Linux" in text and "RATIFACT_CLAUDE_CODE_TEMP" in text
+    assert "macOS and Linux" in text and "RATIFACT_CLAUDE_CODE_TEMP" in text
 
 
 def test_missing_folder_mentions_environment_variable(tmp_path, monkeypatch):

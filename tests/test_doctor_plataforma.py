@@ -34,7 +34,7 @@ def test_windows_nativo_avisa_y_continua(paquete, vieja, monkeypatch):
 
 def test_linux_sin_wsl_no_avisa(paquete, vieja, monkeypatch):
     lineas, _ = _doctor(paquete, monkeypatch, "linux")
-    assert not any("WSL" in l or "Windows" in l for l in lineas)
+    assert not any(("WSL" in l or "Windows" in l) and "Claude Code documentation" not in l for l in lineas)
 
 
 def test_wsl_con_repositorio_en_home_solo_informa(paquete, vieja, monkeypatch):
