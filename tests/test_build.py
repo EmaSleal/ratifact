@@ -510,7 +510,7 @@ def test_serve_registra_el_servidor_y_lo_borra_al_salir(hogar, monkeypatch):
     assert not list(procesos.carpeta_registro().glob("*.json"))     # removed on exit
 
 
-def test_listado_real_solo_lectura_no_falla():
+def test_listado_real_solo_lectura_no_falla(procesos_reales):
     try:
         vivos = procesos.procesos_vivos(PAQUETE)
     except OSError:
