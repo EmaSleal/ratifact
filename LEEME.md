@@ -190,7 +190,7 @@ transversal o depende de diagnosticar una causa que la especificación aún no c
 - `required`: `update_task(..., "in_progress")` devuelve un bloque "Delegation" imperativo: la sesión principal
   orquesta y no escribe el código; exploración en un trabajador explore, implementación en trabajadores write,
   verificación en un trabajador verify que no vio la implementación, cada uno con el modelo de su rol (o el de la
-  sesión); los encargos llevan la especificación completa; el orquestador revisa el diff completo antes de
+  sesión); los encargos llevan la especificación completa, empiezan por la intención de la tarea, enuncian la regla de cada decisión aplicable, no añaden valores por defecto que la especificación deja abiertos y piden al trabajador que pare y reporte ante contradicciones; el orquestador revisa el diff completo antes de
   in_review; si un escritor falla la verificación dos veces, el orquestador toma la implementación y lo declara como
   `escalated: write`.
 - `suggested`: el bloque es una sugerencia. `off`: no hay bloque de delegación.
