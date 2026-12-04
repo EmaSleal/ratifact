@@ -353,7 +353,11 @@ con aviso si el p50 supera la referencia de 2.000 tokens = 8.000 caracteres) y l
 referenciados por tareas integradas": por proyecto, los declarados en `resolves` y los mencionados en el texto de la
 tarea (spec —objetivo, criterios, revisiones— y Result; no cuentan Out of scope, Notes, How to verify ni Resolves),
 con la tarea y su fecha de integración. Lee memorias v1 y v2. También cuenta, por proyecto, las rutas v1 traducidas
-(`alias_ruta` en el log; ver sección 13).
+(`alias_ruta` en el log; ver sección 13). Además, `ratifact report` incluye una sección de solo lectura con el flujo
+de tareas por proyecto, calculado desde el historial git de cada memoria: mediana y promedio de permanencia por estado
+(`todo`, `in_progress`, `in_review`, `changes_requested`), proporción de retrabajo y trabajo en curso actual. El estado
+con mayor mediana lleva una marca informativa (`longest wait`), recordando que la cola más larga suele formarse delante
+de la restricción.
 
 ## 8. Confirmación de decisiones
 Toda decisión nace como propuesta. La única vía a "acordada" es `accept_decision`, que exige la frase literal del

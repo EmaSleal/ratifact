@@ -15,7 +15,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from ratifact import informe_tokens, modelos
+from ratifact import informe_flujo, informe_tokens, modelos
 from ratifact.config import _entorno
 from ratifact.informe_delegacion import indicador_delegacion
 from ratifact.informe_memoria import higiene_pendientes, indicador_decisiones, ruta_config
@@ -175,6 +175,9 @@ def main(argv: list[str] | None = None, a: argparse.Namespace | None = None) -> 
         print(linea)
     print("\nDelegation: tasks with `routing:` changed in the period")
     for linea in indicador_delegacion(desde, a.proyecto):
+        print(linea)
+    print("\nTask flow (time per status)")
+    for linea in informe_flujo.seccion(desde, a.proyecto):
         print(linea)
     if modelos.token_usage(ruta_config()) == "on":
         print("\nToken usage (Claude Code transcripts)")
