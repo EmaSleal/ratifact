@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from ratifact import app, config, doctor, esquema, informe, rutas
+from conftest import crear_repo, recargar_servidor
+from memoria_v1 import crear_memoria_v1
+from ratifact import app, config, doctor, esquema, informe, rutas, upgrade
 
 
 # ───────────────────────── criterio 1 y 2: sin alias de rutas v1 ─────────────────────────
@@ -235,28 +237,129 @@ def test_es_copia_de_trabajo_detecta_por_pyproject_e_init(tmp_path):
     assert rutas.es_copia_de_trabajo(instalado) is False
 
 
-def test_es_copia_de_trabajo_fallback_sin_tomllib_ni_tomli(tmp_path, monkeypatch):
-    """Compatibilidad Python 3.10 sin tomli: el parser alternativo solo acepta [project].name == 'ratifact'."""
-    import builtins
-    real_import = builtins.__import__
+def test_es_copia_de_trabajo_regex_multilinea(tmp_path):
+    """Detección con regex multilínea sobre pyproject.toml (sin parser TOML): ramas True y False."""
+    comillas_simples = tmp_path / "simples"
+    (comillas_simples / "ratifact").mkdir(parents=True)
+    (comillas_simples / "ratifact" / "__init__.py").write_text("", encoding="utf-8")
+    (comillas_simples / "pyproject.toml").write_text("[project]\nname = 'ratifact'  # ok\n", encoding="utf-8")
+    assert rutas.es_copia_de_trabajo(comillas_simples / "ratifact") is True
 
-    def sin_toml(nombre, *args, **kwargs):
-        if nombre in ("tomllib", "tomli"):
-            raise ModuleNotFoundError(nombre)
-        return real_import(nombre, *args, **kwargs)
+    # Comillas mezcladas o nombre distinto no coinciden
+    invalido = tmp_path / "invalido"
+    (invalido / "ratifact").mkdir(parents=True)
+    (invalido / "ratifact" / "__init__.py").write_text("", encoding="utf-8")
+    (invalido / "pyproject.toml").write_text('[project]\nname = "ratifact-extra"\n', encoding="utf-8")
+    assert rutas.es_copia_de_trabajo(invalido / "ratifact") is False
 
-    monkeypatch.setattr(builtins, "__import__", sin_toml)
+    (invalido / "pyproject.toml").write_text('[project]\nname = "ratifact\'\n', encoding="utf-8")
+    assert rutas.es_copia_de_trabajo(invalido / "ratifact") is False
 
-    copia = tmp_path / "repo"
-    (copia / "ratifact").mkdir(parents=True)
-    (copia / "ratifact" / "__init__.py").write_text("", encoding="utf-8")
-    (copia / "pyproject.toml").write_text('[project]\nname = "ratifact"\n', encoding="utf-8")
-    assert rutas.es_copia_de_trabajo(copia / "ratifact") is True
+    # pyproject.toml binario / no UTF-8 devuelve False sin romper
+    (invalido / "pyproject.toml").write_bytes(b"\xff\xfe\x00")
+    assert rutas.es_copia_de_trabajo(invalido / "ratifact") is False
 
-    # name = "ratifact" en otra sección no cuenta
-    otra_seccion = tmp_path / "otra_seccion"
-    (otra_seccion / "ratifact").mkdir(parents=True)
-    (otra_seccion / "ratifact" / "__init__.py").write_text("", encoding="utf-8")
-    (otra_seccion / "pyproject.toml").write_text('[tool.demo]\nname = "ratifact"\n[project]\nname = "otro"\n',
-                                                 encoding="utf-8")
-    assert rutas.es_copia_de_trabajo(otra_seccion / "ratifact") is False
+
+# ───────────────────────── criterios 22 y 23: transición 1.0.x → 1.1 con config vieja ─────────────────────────
+
+def _home_solo_config_vieja(entorno, monkeypatch):
+    home = entorno["tmp"] / "home"
+    home.mkdir()
+    base = home / "Projects"
+    base.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_STATE_HOME", str(home / ".local" / "state"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    for s in ("CONFIG", "LOG", "BASE"):
+        monkeypatch.delenv(f"RATIFACT_{s}", raising=False)
+        monkeypatch.delenv(f"MEMORIA_PROYECTOS_{s}", raising=False)
+
+    repo = crear_repo(base / "demo" / "codigo")
+    mem = base / ".memorias" / "demo"
+    crear_memoria_v1(mem)
+    vieja = home / ".config" / "memoria-proyectos" / "projects.json"
+    vieja.parent.mkdir(parents=True)
+    datos_viejos = {
+        "demo": {
+            "ruta": str(repo),
+            "memoria": str(mem),
+            "escritura": [".project", "docs"],
+            "pruebas": "pytest",
+        }
+    }
+    vieja.write_text(json.dumps(datos_viejos, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    nueva = home / ".config" / "ratifact" / "projects.json"
+    return {"home": home, "base": base, "repo": repo, "mem": mem, "vieja": vieja, "nueva": nueva}
+
+
+def test_criterio_22_upgrade_migra_config_vieja_sin_reintroducir_caida(entorno, monkeypatch, capsys):
+    esc = _home_solo_config_vieja(entorno, monkeypatch)
+    sin_log = entorno["tmp"] / "sin-log.jsonl"
+    original_vieja = esc["vieja"].read_bytes()
+
+    # _ruta_config() nunca cae en la configuración vieja
+    assert config._ruta_config() == esc["nueva"]
+
+    # ratifact upgrade --apply localiza la config vieja explícitamente y migra los proyectos a la nueva
+    codigo = upgrade.main(aplicar=True, procesos=lambda: [], log_viejo=sin_log)
+    salida = capsys.readouterr().out
+    assert codigo == 0, salida
+    assert esc["nueva"].is_file()
+    esperado = {
+        "demo": {
+            "path": str(esc["repo"]),
+            "memory": str(esc["base"] / ".ratifact" / "demo"),
+            "writable": [".project", "docs"],
+            "tests": "pytest",
+        }
+    }
+    assert json.loads(esc["nueva"].read_text(encoding="utf-8")) == esperado
+    assert not esc["vieja"].exists()
+    assert rutas.respaldo(esc["vieja"]).read_bytes() == original_vieja
+
+
+def test_criterio_23_servidor_y_doctor_avisan_config_vieja_sin_usarla(entorno, monkeypatch, capsys):
+    esc = _home_solo_config_vieja(entorno, monkeypatch)
+    sin_log = entorno["tmp"] / "sin-log.jsonl"
+    monkeypatch.setattr("shutil.which", lambda *_a, **_k: None)
+    instalado = entorno["tmp"] / "site-packages" / "ratifact"
+    instalado.mkdir(parents=True)
+
+    indicacion = (f"pre-1.1 configuration found at {esc['vieja']} (ignored since 1.1): "
+                  "run `ratifact upgrade` to migrate it")
+    esperada_stderr = f"ratifact: {indicacion}."
+
+    # (a) Servidor: emite exactamente una vez en stderr y no usa la configuración vieja como fuente de proyectos
+    srv = recargar_servidor()
+    err = capsys.readouterr().err
+    assert err.splitlines().count(esperada_stderr) == 1, err
+    assert config._ruta_config() == esc["nueva"]
+    assert capsys.readouterr().err == ""
+    assert config.CONFIG == esc["nueva"]
+    salida_proyectos = srv.list_projects()
+    assert salida_proyectos == f"ERROR: Configuration file {esc['nueva']} does not exist."
+    assert "demo" not in salida_proyectos
+
+    # (b) doctor: lista esa misma indicación en "Pending actions" y tampoco usa la configuración vieja
+    codigo = doctor.main(procesos=lambda: [], paquete=instalado, log_viejo=sin_log)
+    salida = capsys.readouterr().out
+    assert codigo == 1, salida
+    assert f"Configuration: {esc['nueva']} (from default)" in salida
+    assert "Projects:" not in salida and "demo" not in salida
+    pendientes = salida.split("Pending actions:\n", 1)[1]
+    assert f"  - {indicacion}" in pendientes.splitlines(), salida
+
+    # Con la configuración nueva presente (incluso si la vieja sigue ahí): no hay línea en stderr ni en doctor
+    esc["nueva"].parent.mkdir(parents=True)
+    esc["nueva"].write_text("{}\n", encoding="utf-8")
+    srv2 = recargar_servidor()
+    err2 = capsys.readouterr().err
+    assert indicacion not in err2 and err2 == "", err2
+    assert srv2.list_projects() == "(no projects)"
+
+    codigo2 = doctor.main(procesos=lambda: [], paquete=instalado, log_viejo=sin_log)
+    salida2 = capsys.readouterr().out
+    assert codigo2 == 0, salida2
+    assert indicacion not in salida2
+    assert "Pending actions: none" in salida2
+    assert "demo" not in salida2

@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 SUFIJO_RESPALDO = ".bak-v1"     # ratifact upgrade renombra el projects.json viejo a projects.json.bak-v1 (ADR-029)
+_NOMBRE_PYPROJECT = re.compile(r"""^name\s*=\s*(?:"ratifact"|'ratifact')\s*(?:#.*)?$""", re.M)
 
 
 def config_nueva() -> Path:
@@ -43,35 +44,15 @@ def _paquete() -> Path:
     return Path(__file__).resolve().parent
 
 
-def _es_proyecto_ratifact(pyproject: Path) -> bool:
-    """¿`pyproject` declara `[project].name == "ratifact"`? Compatible con Python 3.10 sin tomli."""
-    try:
-        texto = pyproject.read_text(encoding="utf-8")
-    except OSError:
-        return False
-    for modulo in ("tomllib", "tomli"):
-        try:
-            datos = __import__(modulo).loads(texto)
-            return datos.get("project", {}).get("name") == "ratifact"
-        except ModuleNotFoundError:
-            continue
-        except ValueError:
-            return False
-    en_project = False
-    for linea in texto.splitlines():
-        limpia = linea.strip()
-        if limpia.startswith("["):
-            en_project = limpia == "[project]"
-        elif en_project and re.match(r'^name\s*=\s*(?:"ratifact"|\'ratifact\')\s*(?:#.*)?$', limpia):
-            return True
-    return False
-
-
 def es_copia_de_trabajo(paquete: Path | None = None) -> bool:
     """¿El paquete corre desde el repositorio (pyproject.toml de ratifact y ratifact/__init__.py) y no instalado?"""
     raiz = (paquete or _paquete()).parent
     pyproject = raiz / "pyproject.toml"
-    return pyproject.is_file() and (raiz / "ratifact" / "__init__.py").is_file() and _es_proyecto_ratifact(pyproject)
+    try:
+        return (pyproject.is_file() and (raiz / "ratifact" / "__init__.py").is_file()
+                and bool(_NOMBRE_PYPROJECT.search(pyproject.read_text(encoding="utf-8"))))
+    except (OSError, UnicodeDecodeError):
+        return False
 
 
 def origen(paquete: Path | None = None) -> Path | None:

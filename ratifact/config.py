@@ -28,10 +28,27 @@ def _entorno(sufijo: str) -> str | None:
     return None
 
 
+def aviso_config_vieja() -> str | None:
+    """Indicación cuando no hay RATIFACT_CONFIG ni config nueva pero existe la anterior a 1.1."""
+    if os.environ.get("RATIFACT_CONFIG"):
+        return None
+    vieja = rutas.config_vieja()
+    if not rutas.config_nueva().is_file() and vieja.is_file():
+        return (f"pre-1.1 configuration found at {vieja} (ignored since 1.1): "
+                "run `ratifact upgrade` to migrate it")
+    return None
+
+
 def _ruta_config() -> Path:
     """RATIFACT_CONFIG si está definida; si no, ~/.config/ratifact/projects.json."""
     explicita = _entorno("CONFIG")
-    return Path(explicita).expanduser() if explicita else rutas.config_nueva()
+    if explicita:
+        return Path(explicita).expanduser()
+    aviso = aviso_config_vieja()
+    if aviso and "CONFIG_VIEJA" not in _AVISOS_ENTORNO:
+        _AVISOS_ENTORNO.add("CONFIG_VIEJA")
+        print(f"ratifact: {aviso}.", file=sys.stderr)
+    return rutas.config_nueva()
 
 
 def _base() -> Path:

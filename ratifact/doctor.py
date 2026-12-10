@@ -59,6 +59,9 @@ def _fuente(paquete: Path | None, acciones: list[str], recibo: Path | None = Non
 def _config(acciones: list[str]) -> list[str]:
     config = _ruta_config()
     fuente = "RATIFACT_CONFIG" if os.environ.get("RATIFACT_CONFIG") else "default"
+    aviso = _cfg.aviso_config_vieja()
+    if aviso:
+        acciones.append(aviso)
     return [f"Configuration: {config} (from {fuente})"]
 
 
@@ -197,7 +200,7 @@ def informe(procesos: Callable[[], list[Proceso]] = procesos_servidor, paquete: 
               f"{build.build_de(paquete or build.PAQUETE)}", *_plataforma(), *_donde(paquete, acciones),
               *_fuente(paquete, acciones, recibo), *_vivos(paquete, lista, error), *_config(acciones)]
     try:
-        plan = planificar(procesos=lambda: [], log_viejo=log_viejo)
+        plan = planificar(config=_ruta_config(), procesos=lambda: [], log_viejo=log_viejo)
     except _cfg.ErrorMemoria as e:
         sugerencia = mensaje_sugerencia(sugerencias_config(_servidores_vivos(procesos), rutas.origen(paquete)))
         acciones.append(str(e) + (f" Hint: {sugerencia}." if sugerencia else ""))
