@@ -26,7 +26,7 @@ ejecutable `~/.local/bin/ratifact`; después de cada integración en main: `uv t
 |---|---|
 | `ratifact serve` | Servidor MCP por stdio (lo que lanzan los clientes). |
 | `ratifact install [--apply] [--client NOMBRE]` | Configura los clientes MCP que encuentra (Claude Desktop, Claude Code, Pi, Codex) y enlaza `/run-task` (sección 1). Sin `--apply` solo muestra el plan. |
-| `ratifact report [--days N] [--project P] [--log RUTA]` | Resumen del uso (sección 7; acepta también `--dias`/`--proyecto`). |
+| `ratifact report [--days N] [--project P] [--log RUTA]` | Resumen del uso (sección 7). |
 | `ratifact doctor` | Solo lectura: versión y de dónde corre (instalación fija o copia de trabajo, con aviso), configuración usada y grafía de sus claves, por proyecto código, memoria (ruta, esquema, `.memorias/` viejo o `.ratifact/` nuevo, estado git) e integraciones detectadas, además de su `main_branch` y `size_baseline` configurados (por repositorio en los proyectos de varios repos) y si el archivo de línea base existe en la rama principal (solo informa: ni acción pendiente ni cambio del código de salida), log, variables `MEMORIA_PROYECTOS_*` y acciones pendientes, el estado de cada cliente (configurado con ratifact / configuración vieja / sin configurar / no encontrado), el build, si la fuente local es más nueva que la instalación, los procesos `ratifact serve` vivos y el espacio temporal de Claude Code (carpeta y regla que la eligió: `RATIFACT_CLAUDE_CODE_TEMP`, `CLAUDE_CODE_TMPDIR`, `TMPDIR` en Linux o `/tmp/claude-<uid>/`; si no existe, lo dice con la regla usada; los nombres de archivo que parecen volcados de datos o archivos env generan un aviso, los de certificados y claves solo se listan, el nombre es un indicio y nunca una garantía, y un recorrido cortado muestra los tamaños como "at least" y cuenta como aviso). Sale con 0 si no hay nada pendiente, 1 si hay acciones. Si no existe la configuración por defecto pero hay servidores corriendo con `RATIFACT_CONFIG`/`MEMORIA_PROYECTOS_CONFIG` o un `projects.json` junto al repositorio de origen, sugiere el comando exacto (`RATIFACT_CONFIG=<ruta> ratifact upgrade`). |
 | `ratifact upgrade` | Paso explícito, con todos los clientes cerrados. Sin opciones solo muestra el plan; `--apply` lo ejecuta: migra a v2 las memorias v1, mueve `<base>/.memorias/<p>` a `<base>/.ratifact/<p>` (las rutas propias nunca se mueven), escribe `~/.config/ratifact/projects.json` con claves en inglés y renombra el viejo a `projects.json.bak-v1`, regenera las vistas y copia el log viejo. Aborta si hay un servidor corriendo con esa configuración, un `.lock` tomado o una memoria con cambios sin commit (cabecera "Aborted — nothing was changed:", el plan y los motivos; código de salida 1); idempotente; si un paso falla, lo revierte. |
 | `ratifact --version` | Versión instalada. |
@@ -314,8 +314,8 @@ línea (título · rango de líneas · tamaño) de los demás bloques Result/Rev
 Ciclo de revisión: `todo` → `in_progress` → `in_review` → (`changes_requested` → `in_progress` → `in_review`)* →
 `merged`. Una tarea devuelta se corrige en la misma rama con commits nuevos; cada devolución queda como "Review N" en la
 tarea (con **Findings** y **Additional criteria**). `update_task` rechaza pasar de `in_review` a `todo`: devolver es
-siempre `request_changes`. El parámetro `status` acepta también (hasta 1.1) los nombres en español de antes del esquema v2
-(`pendiente`, `en_curso`, `en_revision`, `fallida`, `integrada`, `descartada`); se guarda y se responde en inglés.
+siempre `request_changes`. El parámetro `status` solo acepta los valores en inglés; cualquier otro devuelve un error con
+la lista de los válidos.
 
 Pendientes que resuelve una tarea: `create_task(..., resolves="P-001 (partial)")` — ids separados por
 coma, cada uno opcionalmente con `(parcial)` o `(partial)` (sin distinguir mayúsculas ni espacios; `p-1` vale como `P-001`). Cada id

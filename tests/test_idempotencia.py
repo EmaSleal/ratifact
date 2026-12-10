@@ -168,7 +168,7 @@ def test_tarea_cambiada_de_estado_y_registrada_de_nuevo_crea_una_tarea_nueva(srv
     assert "T-001 created" in r1
     historial_antes = log_git(proyecto["mem"])
 
-    srv.update_task(project="demo", id="T-001", status="en_curso")
+    srv.update_task(project="demo", id="T-001", status="in_progress")
 
     r3 = srv.create_task(project="demo", title="Ranuras de forma", goal="Dos ranuras, de nuevo",
                               acceptance_criteria="- pruebas verdes")

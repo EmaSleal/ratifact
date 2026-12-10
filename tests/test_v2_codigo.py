@@ -23,9 +23,8 @@ def _filas_log(entorno) -> list[dict]:
 # ───────────────────────── criterio 10: estados en español o inglés ─────────────────────────
 
 @pytest.mark.parametrize("en_curso,en_revision,fallida,integrada", [
-    ("en_curso", "en_revision", "fallida", "integrada"), ("in_progress", "in_review", "failed", "merged"),
-    ("EN_CURSO", " In_Review ", "Failed", "INTEGRADA")])
-def test_actualizar_tarea_acepta_los_dos_idiomas_y_guarda_ingles(srv, proyecto, en_curso, en_revision, fallida,
+    ("in_progress", "in_review", "failed", "merged"), ("IN_PROGRESS", " In_Review ", "Failed", "MERGED")])
+def test_actualizar_tarea_acepta_ingles_y_guarda_ingles(srv, proyecto, en_curso, en_revision, fallida,
                                                                  integrada):
     """update_task es la única herramienta que recibe un estado (las demás lo fijan por sí mismas)."""
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c")
@@ -37,23 +36,32 @@ def test_actualizar_tarea_acepta_los_dos_idiomas_y_guarda_ingles(srv, proyecto, 
         assert meta["status"] == guardado and f"· {guardado}\npaso {guardado}" in cuerpo
 
 
-@pytest.mark.parametrize("estado", ["devuelta", "changes_requested"])
-def test_devolver_por_estado_se_rechaza_en_los_dos_idiomas(srv, proyecto, estado):
+def test_devolver_por_estado_se_rechaza(srv, proyecto):
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c")
-    assert "request_changes" in srv.update_task(project="demo", id="T-001", status=estado)
+    assert "request_changes" in srv.update_task(project="demo", id="T-001", status="changes_requested")
 
 
-@pytest.mark.parametrize("estado", ["pendiente", "todo"])
-def test_en_revision_no_vuelve_a_todo_en_los_dos_idiomas(srv, proyecto, estado):
+def test_en_revision_no_vuelve_a_todo(srv, proyecto):
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c")
     srv.update_task(project="demo", id="T-001", status="in_review")
-    assert "request_changes" in srv.update_task(project="demo", id="T-001", status=estado)
+    assert "request_changes" in srv.update_task(project="demo", id="T-001", status="todo")
+
+
+@pytest.mark.parametrize("estado", ["pendiente", "en_curso", "en_revision", "devuelta", "fallida", "integrada",
+                                    "descartada"])
+def test_estados_en_espanol_se_rechazan_con_los_validos_en_ingles(srv, proyecto, estado):
+    srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c")
+    salida = srv.update_task(project="demo", id="T-001", status=estado)
+    assert salida.startswith(f"ERROR: Invalid status '{estado}'. Use: todo, in_progress, in_review, "
+                             "changes_requested, failed, merged, discarded")
+    assert "Spanish" not in salida and "1.1" not in salida
+    assert "status: todo" in next((proyecto["mem"] / "tasks").glob("T-001*.md")).read_text()
 
 
 def test_estado_desconocido_lista_los_validos(srv, proyecto):
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c")
     salida = srv.update_task(project="demo", id="T-001", status="hecha")
-    assert salida.startswith("ERROR: Invalid status 'hecha'. Use: todo, in_progress, in_review") and "en_curso" in salida
+    assert salida.startswith("ERROR: Invalid status 'hecha'. Use: todo, in_progress, in_review") and "en_curso" not in salida
 
 
 def test_en_curso_en_ingles_trae_la_guia_de_integraciones(srv, proyecto):

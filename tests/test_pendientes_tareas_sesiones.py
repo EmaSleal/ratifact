@@ -28,12 +28,12 @@ def test_ciclo_de_una_tarea(srv, proyecto):
                                  acceptance_criteria="- pruebas verdes", decisions="ADR-001", out_of_scope="Golem")
     assert "T-001 created" in salida and "/run-task T-001" in salida
     assert srv.update_task(project="demo", id="T-001", status="inventado").startswith("ERROR:")
-    srv.update_task(project="demo", id="T-001", status="en_curso")
-    srv.update_task(project="demo", id="T-001", status="en_revision", result="740/740 verdes", commit="abc123")
+    srv.update_task(project="demo", id="T-001", status="in_progress")
+    srv.update_task(project="demo", id="T-001", status="in_review", result="740/740 verdes", commit="abc123")
     texto = next((proyecto["mem"] / "tasks").glob("T-001*.md")).read_text()
     assert "status: in_review" in texto and "740/740 verdes" in texto and "commit: abc123" in texto
     assert "[in_review] Ranuras de forma" in srv.list_tasks(project="demo")
-    srv.update_task(project="demo", id="T-001", status="integrada")
+    srv.update_task(project="demo", id="T-001", status="merged")
     assert srv.list_tasks(project="demo") == "(no tasks)"
     assert "[merged]" in srv.list_tasks(project="demo", include_closed=True)
 
@@ -66,8 +66,8 @@ def test_aviso_de_indice_desactualizado(srv, proyecto):
 
 def _tarea_en_revision(srv):
     srv.create_task(project="demo", title="Tope NC", goal="o", acceptance_criteria="1. c")
-    srv.update_task(project="demo", id="T-001", status="en_curso")
-    srv.update_task(project="demo", id="T-001", status="en_revision", result="652 verdes", commit="c4eae6a")
+    srv.update_task(project="demo", id="T-001", status="in_progress")
+    srv.update_task(project="demo", id="T-001", status="in_review", result="652 verdes", commit="c4eae6a")
 
 
 def test_devolver_tarea_deja_revision_estructurada(srv, proyecto):
@@ -87,16 +87,16 @@ def test_devolver_tarea_deja_revision_estructurada(srv, proyecto):
     assert "[changes_requested] Tope NC" in srv.list_tasks(project="demo")
     assert log_git(proyecto["mem"])[0] == "memoria: T-001 → changes_requested (review 1)"
     # segunda vuelta: el agente corrige y vuelve a revisión; una nueva devolución numera la revisión 2
-    srv.update_task(project="demo", id="T-001", status="en_curso")
+    srv.update_task(project="demo", id="T-001", status="in_progress")
     assert srv.request_changes(project="demo", id="T-001", findings="x").startswith("ERROR:")   # aún en curso
-    srv.update_task(project="demo", id="T-001", status="en_revision", result="corregido")
+    srv.update_task(project="demo", id="T-001", status="in_review", result="corregido")
     assert "review 2" in srv.request_changes(project="demo", id="T-001", findings="falta javadoc")
 
 
 def test_no_se_devuelve_por_atajos(srv, proyecto):
     _tarea_en_revision(srv)
-    assert "request_changes" in srv.update_task(project="demo", id="T-001", status="pendiente")
-    assert "request_changes" in srv.update_task(project="demo", id="T-001", status="devuelta")
+    assert "request_changes" in srv.update_task(project="demo", id="T-001", status="todo")
+    assert "request_changes" in srv.update_task(project="demo", id="T-001", status="changes_requested")
     meta, _ = srv._leer_registro(next((proyecto["mem"] / "tasks").glob("T-001*.md")))
     assert meta["status"] == "in_review"
 

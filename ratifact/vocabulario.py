@@ -1,6 +1,6 @@
 """Vocabulario del esquema v2 de la memoria (docs/v1-english-naming.md §5, §6 y addendum 2026-10-18): carpetas,
 vistas, estados y claves en inglés, con su equivalente v1 en español. Lo usan la migración v1 → v2 y los parámetros
-de estado de las herramientas, que durante la transición aceptan ambos idiomas (ADR-028) y guardan siempre inglés."""
+de estado de las herramientas, que solo aceptan inglés (los nombres en español de ESTADOS_V1 solo se leen de datos viejos)."""
 from __future__ import annotations
 
 # carpetas de registros: v1 → v2
@@ -33,16 +33,13 @@ TIPO_DE_CARPETA_V1 = {"decisiones": "decision", "pendientes": "pendiente", "tare
 
 
 def _normalizar_estado(tipo: str, valor: str) -> str:
-    """Estado recibido en un parámetro, en español (v1) o inglés (v2), → inglés. "en_curso" y "in_progress" →
-    "in_progress". Valor desconocido → ErrorMemoria con los válidos."""
+    """Estado recibido en un parámetro (solo inglés; mayúsculas y espacios se toleran) → inglés. Valor desconocido,
+    incluidos los nombres v1 en español → ErrorMemoria con los válidos."""
     from ratifact.config import ErrorMemoria     # aquí y no arriba: config importa este módulo (VISTAS_V1)
     v = valor.strip().lower()
     if v in ESTADOS[tipo]:
         return v
-    if v in ESTADOS_V1[tipo]:
-        return ESTADOS_V1[tipo][v]
-    raise ErrorMemoria(f"Invalid status '{valor}'. Use: {', '.join(ESTADOS[tipo])} "
-                       f"(Spanish names still accepted until 1.1: {', '.join(ESTADOS_V1[tipo])})")
+    raise ErrorMemoria(f"Invalid status '{valor}'. Use: {', '.join(ESTADOS[tipo])}")
 
 
 # ───────────────────────── contrato v1 (T-011, docs/v1-english-naming.md §3, §4 y addenda) ─────────────────────────

@@ -1,6 +1,6 @@
 """T-008 / ADR-024, ADR-025: integraciones opcionales (codegraph, gentle-ai, engram) por guía condicional.
 ratifact nunca llama a otros MCP: solo detecta señales en disco (alcance proyecto) y devuelve guía condicional en
-get_context, create_task y update_task(..., "en_curso"). Nunca se escribe guía en la tarea."""
+get_context, create_task y update_task(..., "in_progress"). Nunca se escribe guía en la tarea."""
 import importlib
 import json
 import re
@@ -148,7 +148,7 @@ def test_integraciones_apagadas_no_aparecen_en_ningun_lado(srv, proyecto):
     srv.update_project(name="demo", integrations="codegraph=off,gentle-ai=off,engram=off")
     ctx = srv.get_context(project="demo")
     alta = srv.create_task(project="demo", title="Algo", goal="o", acceptance_criteria="c")
-    curso = srv.update_task(project="demo", id="T-001", status="en_curso")
+    curso = srv.update_task(project="demo", id="T-001", status="in_progress")
     for texto in (ctx, alta, curso):
         assert "Integraciones" not in texto and "codegraph" not in texto and "engram" not in texto, texto
 
@@ -209,7 +209,7 @@ def test_registrar_tarea_agrega_solo_la_linea_y_no_escribe_guia(srv, proyecto):
 def test_en_curso_calcula_la_guia_en_ese_momento(srv, proyecto, reg):
     srv.create_task(project="demo", title="Algo", goal="o", acceptance_criteria="c")
     (proyecto["repo"] / ".codegraph").mkdir()                        # se instala entre el alta y la ejecución
-    salida = srv.update_task(project="demo", id="T-001", status="en_curso")
+    salida = srv.update_task(project="demo", id="T-001", status="in_progress")
     assert salida.startswith("T-001 → in_progress · commit")
     cg, en = _por_nombre(reg, "codegraph"), _por_nombre(reg, "engram")
     for texto in (cg.guia["execute"], cg.guia["verify"], en.guia["close"], cg.limite, en.limite):
@@ -222,12 +222,11 @@ def test_en_curso_calcula_la_guia_en_ese_momento(srv, proyecto, reg):
 def test_en_curso_incluye_gentle_ai_detectada(srv, proyecto, reg):
     srv.create_task(project="demo", title="Algo", goal="o", acceptance_criteria="c")
     (proyecto["repo"] / ".atl").mkdir()
-    salida = srv.update_task(project="demo", id="T-001", status="en_curso")
+    salida = srv.update_task(project="demo", id="T-001", status="in_progress")
     assert _por_nombre(reg, "gentle-ai").guia["execute"] in salida
 
 
-@pytest.mark.parametrize("estado,guardado", [("en_revision", "in_review"), ("fallida", "failed"), ("pendiente", "todo"),
-                                            ("in_review", "in_review")])
+@pytest.mark.parametrize("estado,guardado", [("in_review", "in_review"), ("failed", "failed"), ("todo", "todo")])
 def test_otros_estados_no_cambian(srv, proyecto, estado, guardado):
     (proyecto["repo"] / ".codegraph").mkdir()
     srv.create_task(project="demo", title="Algo", goal="o", acceptance_criteria="c")

@@ -1,6 +1,6 @@
 """T-009: arranque compacto (ADR-026) y vínculo tarea ↔ pendiente con `resuelve` (ADR-027).
 get_context lista los pendientes abiertos desde el catálogo, una línea cada uno; OPEN.md no cambia.
-create_task valida y guarda `resuelve`; update_task(..., "integrada" o "merged") recuerda los que siguen abiertos sin
+create_task valida y guarda `resuelve`; update_task(..., "merged") recuerda los que siguen abiertos sin
 cerrar nada; `ratifact report` reporta el tamaño del arranque y la higiene de pendientes referenciados."""
 import datetime as dt
 import json
@@ -94,7 +94,7 @@ def test_open_md_igual_antes_y_despues(srv, proyecto):
     srv.get_context(project="demo")
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c",
                         resolves="P-1, P-2 (parcial)")
-    srv.update_task(project="demo", id="T-001", status="integrada")
+    srv.update_task(project="demo", id="T-001", status="merged")
     assert vista.read_bytes() == antes
 
 
@@ -164,7 +164,7 @@ def test_integrada_recuerda_los_pendientes_abiertos_sin_tocarlos(srv, proyecto):
                         resolves="P-1, P-2 (parcial), P-3")
     srv.close_pending(project="demo", id="P-3", resolution="r")
     pendientes = {p.name: p.read_bytes() for p in (proyecto["mem"] / "pending").glob("*.md")}
-    salida = srv.update_task(project="demo", id="T-1", status="integrada")
+    salida = srv.update_task(project="demo", id="T-1", status="merged")
     cabecera, recordatorio = salida.split("\n\n")
     assert cabecera.startswith("T-001 → merged · commit ")
     p2 = next((proyecto["mem"] / "pending").glob("P-002-*.md")).name
@@ -182,14 +182,14 @@ def test_integrada_sin_resuelve_o_todos_cerrados_no_cambia(srv, proyecto):
     srv.create_task(project="demo", title="Con", goal="o", acceptance_criteria="c", resolves="P-1")
     srv.close_pending(project="demo", id="P-1", resolution="r")
     for id_ in ("T-001", "T-002"):
-        salida = srv.update_task(project="demo", id=id_, status="integrada")
+        salida = srv.update_task(project="demo", id=id_, status="merged")
         assert salida.startswith(f"{id_} → merged · commit ") and "\n" not in salida, salida
 
 
 def test_otros_estados_no_recuerdan(srv, proyecto):
     srv.add_pending(project="demo", topic="Parry", context="c", kind="actionable", next="Resolver")
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c", resolves="P-1")
-    for estado in ("en_revision", "fallida", "descartada"):
+    for estado in ("in_review", "failed", "discarded"):
         assert "sigue abierto" not in srv.update_task(project="demo", id="T-1", status=estado)
 
 
@@ -201,10 +201,10 @@ def test_analizar_uso_pendientes_referenciados_por_tareas_integradas(srv, proyec
     srv.close_pending(project="demo", id="P-6", resolution="r")
     srv.create_task(project="demo", title="A", goal="Cubre P-002 y p-6", acceptance_criteria="c",
                         resolves="P-1 (parcial)", out_of_scope="P-004", notes="P-005")
-    srv.update_task(project="demo", id="T-1", status="en_revision", result="Queda P-003")
+    srv.update_task(project="demo", id="T-1", status="in_review", result="Queda P-003")
     srv.request_changes(project="demo", id="T-1", findings="Falta P-004")
-    srv.update_task(project="demo", id="T-1", status="en_revision", result="Sigue P-005")
-    srv.update_task(project="demo", id="T-1", status="integrada")
+    srv.update_task(project="demo", id="T-1", status="in_review", result="Sigue P-005")
+    srv.update_task(project="demo", id="T-1", status="merged")
     srv.create_task(project="demo", title="B", goal="P-002 sin integrar", acceptance_criteria="c")
     hoy = dt.date.today().isoformat()
     log = _log_filas(entorno["tmp"] / "log" / "uso.jsonl", [{"herramienta": "search", "resp_chars": 10}])

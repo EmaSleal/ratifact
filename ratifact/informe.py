@@ -60,9 +60,9 @@ def tamano_contexto(filas: list[dict]) -> list[str]:
 
 
 def argumentos(ap: argparse.ArgumentParser) -> argparse.ArgumentParser:
-    """Opciones de `ratifact report` (las opciones en español siguen valiendo hasta su retiro)."""
-    ap.add_argument("--days", "--dias", dest="dias", metavar="DAYS", type=int, default=7, help="period in days (default 7)")
-    ap.add_argument("--project", "--proyecto", dest="proyecto", metavar="PROJECT", help="only this project")
+    """Opciones de `ratifact report`."""
+    ap.add_argument("--days", dest="dias", metavar="DAYS", type=int, default=7, help="period in days (default 7)")
+    ap.add_argument("--project", dest="proyecto", metavar="PROJECT", help="only this project")
     ap.add_argument("--log", help="log path (default RATIFACT_LOG or $XDG_STATE_HOME/ratifact/uso.jsonl)")
     return ap
 
