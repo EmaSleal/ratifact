@@ -31,7 +31,7 @@ def test_respeta_la_variable_de_entorno(entorno, monkeypatch, capsys):
 def test_log_tiene_prioridad_sobre_la_variable(entorno, monkeypatch, capsys):
     _escribir_log(Path(entorno["env"]["RATIFACT_LOG"]), "herramienta_del_entorno")
     otro = _escribir_log(entorno["tmp"] / "otro" / "uso.jsonl", "herramienta_del_flag")
-    _correr(monkeypatch, "--log", str(otro), "--dias", "3")
+    _correr(monkeypatch, "--log", str(otro), "--days", "3")
     salida = capsys.readouterr().out
     assert "herramienta_del_flag" in salida and "herramienta_del_entorno" not in salida
     assert "last 3 days" in salida
@@ -71,13 +71,13 @@ def test_criterio_2_cuenta_dias_corridos_no_dias_con_uso(entorno, monkeypatch, c
     1202 llamadas, 0,08 %, telemetría desde el 3 de octubre pero 13 días con uso)."""
     dias = [d for d in range(0, 15) if d != 12]                      # 14 días cubiertos, uno sin uso
     log = _log_diario(entorno["tmp"] / "log" / "uso.jsonl", dias + [14], 25)
-    _correr(monkeypatch, "--log", str(log), "--dias", "15")
+    _correr(monkeypatch, "--log", str(log), "--days", "15")
     assert "→ MET" in capsys.readouterr().out
 
 
 def test_criterio_2_no_cumple_con_menos_de_14_dias_de_telemetria(entorno, monkeypatch, capsys):
     log = _log_diario(entorno["tmp"] / "log" / "uso.jsonl", list(range(0, 10)), 40)   # 400 llamadas en 10 días
-    _correr(monkeypatch, "--log", str(log), "--dias", "14")
+    _correr(monkeypatch, "--log", str(log), "--days", "14")
     assert "→ not yet" in capsys.readouterr().out
 
 
@@ -151,7 +151,7 @@ def test_decisiones_por_estado_desde_la_memoria(entorno, monkeypatch, capsys):
     _memorias(entorno)
     log = _log_filas(entorno["tmp"] / "log" / "uso.jsonl",
                      [{"herramienta": "accept_decision", "resp_chars": 10}] * 3)
-    _correr(monkeypatch, "--log", str(log), "--dias", "14")
+    _correr(monkeypatch, "--log", str(log), "--days", "14")
     salida = capsys.readouterr().out
     assert "confirmadas por el usuario" not in salida
     linea = next(l for l in salida.splitlines() if l.startswith("- Decisions created in the period"))
@@ -166,7 +166,7 @@ def test_decisiones_respetan_el_filtro_de_proyecto(entorno, monkeypatch, capsys)
     _memorias(entorno)
     log = _log_filas(entorno["tmp"] / "log" / "uso.jsonl",
                      [{"herramienta": "search", "resp_chars": 10, "proyecto": "otro"}])
-    _correr(monkeypatch, "--log", str(log), "--proyecto", "otro")
+    _correr(monkeypatch, "--log", str(log), "--project", "otro")
     linea = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("- Decisions created"))
     assert "otro:" in linea and "demo:" not in linea
 
@@ -182,3 +182,10 @@ def test_ruta_de_configuracion_igual_que_el_servidor(monkeypatch, tmp_path):
     monkeypatch.delenv("MEMORIA_PROYECTOS_CONFIG", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))          # independent of the real ~/.config of whoever runs the tests
     assert informe_memoria.ruta_config() == Path.home() / ".config" / "ratifact" / "projects.json"
+
+
+@pytest.mark.parametrize("alias", ["--dias", "--proyecto"])
+def test_los_alias_en_espanol_de_la_cli_ya_no_existen(monkeypatch, capsys, alias):
+    with pytest.raises(SystemExit) as e:
+        informe.main([alias, "7"])
+    assert e.value.code == 2 and "unrecognized arguments" in capsys.readouterr().err

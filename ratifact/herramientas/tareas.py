@@ -169,8 +169,7 @@ def create_task(project: str, title: str, goal: str, acceptance_criteria: str, d
 
 @herramienta
 def update_task(project: str, id: str, status: str, result: str = "", commit: str = "") -> str:
-    """Changes a task's status (todo, in_progress, in_review, failed, merged, discarded; the Spanish names pendiente,
-    en_curso, en_revision, fallida, integrada, descartada are still accepted until 1.1). Stored in English.
+    """Changes a task's status (todo, in_progress, in_review, failed, merged, discarded).
     `result`: what was done, tests run and their summarized output, deviations from the spec.
     'merged' and 'discarded' only with the user's explicit confirmation.
     To ask for corrections after reviewing a task use `request_changes`, not this status change.

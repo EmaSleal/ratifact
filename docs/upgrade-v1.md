@@ -111,13 +111,17 @@ The `ratifact` key replaces it (below).
 
 ## What still accepts the old Spanish values (until 1.1)
 
-- Status values: `pendiente`, `en_curso`, `en_revision`, `devuelta`, `fallida`, `integrada`, `descartada` (stored and
-  answered in English).
 - `update_document` modes `reemplazar` / `anexar` (now `replace` / `append`).
 - `(parcial)` in `resolves` (now `(partial)`).
 - v1 memory paths (`.project/tareas/…`, `.project/acuerdos.md`, …), translated and flagged.
 
 Tool and parameter **names** have no Spanish aliases: a client with the old instructions fails with an unknown tool.
+
+## Removed in 1.1
+
+- Status values are English only: `update_task` rejects the old Spanish names (`pendiente`, `en_curso`, ...) with an
+  error that lists the valid ones. Old memories are still read and migrated.
+- `ratifact report` options are `--days` / `--project` only.
 
 ## Name mapping
 

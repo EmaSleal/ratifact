@@ -167,7 +167,7 @@ def test_etiquetas_solo_dentro_del_bloque_de_revision(srv, proyecto_v1):
 
 def test_marcador_de_resultado_v1_se_sigue_reconociendo(srv, proyecto_v1):
     mem = proyecto_v1["mem"]
-    salida = srv.update_task(project="demo", id="T-002", status="en_curso", result="empecé")
+    salida = srv.update_task(project="demo", id="T-002", status="in_progress", result="empecé")
     assert "→ in_progress" in salida
     texto = _leer(mem, "tasks/T-002-pendiente.md")
     assert "(lo completa Claude Code al terminar)" not in texto and texto.endswith("in_progress\nempecé\n")

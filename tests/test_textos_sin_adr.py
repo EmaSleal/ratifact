@@ -34,7 +34,7 @@ def test_ayuda_de_la_cli_sin_adr(capsys):
         textos.append(capsys.readouterr().out)
     assert "--apply" in textos[2] and "English keys" in textos[0]
     assert "--days DAYS" in textos[4] and "--project PROJECT" in textos[4]
-    assert sin_espanol("\n".join(textos).replace("--dias", "").replace("--proyecto", "")) == []
+    assert sin_espanol("\n".join(textos)) == []
     assert sin_citas("\n".join(textos)) == []
 
 
