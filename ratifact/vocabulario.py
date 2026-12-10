@@ -75,6 +75,3 @@ PARAMETROS_V0 = {
     "incluir_cerradas": "include_closed", "comando": "command", "nombre": "name", "memoria": "memory",
     "pruebas": "tests", "resuelve": "resolves", "integraciones": "integrations", "redetectar": "redetect",
 }
-
-# Modos de update_document: los valores v0 se aceptan hasta 1.1.
-MODOS_V0 = {"reemplazar": "replace", "anexar": "append"}

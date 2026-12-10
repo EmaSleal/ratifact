@@ -20,7 +20,7 @@ from ratifact.idioma import linea_contenido
 from ratifact.integraciones import registro as _integraciones
 from ratifact.listado import _listado
 from ratifact.registros import _commit, _escribir_atomico, _leer_registro, _resumen_tareas
-from ratifact.vocabulario import MODOS_V0, TAREAS
+from ratifact.vocabulario import TAREAS
 
 
 # ───────────────────────── herramientas ─────────────────────────
@@ -264,9 +264,9 @@ def update_document(project: str, path: str, content: str, mode: str = "replace"
     """Modifies an EXISTING text file in an allowed area. mode: 'replace' | 'append'.
     To create a new file use create_document."""
     def f():
-        modo = MODOS_V0.get(mode.strip().lower(), mode.strip().lower())   # 'reemplazar'/'anexar' hasta 1.1
+        modo = mode.strip().lower()
         if modo not in ("replace", "append"):
-            raise ErrorMemoria("Invalid mode: 'replace' or 'append' (to create a file, use create_document).")
+            raise ErrorMemoria("Invalid mode: replace, append (to create a file, use create_document).")
         return _escribir_documento(project, path, content, False, modo == "append", reason)
     return _ejecutar(f)
 

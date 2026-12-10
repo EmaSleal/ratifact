@@ -238,9 +238,8 @@ def test_recordatorio_parcial_es_aplicable_con_update_document(srv, proyecto):
 
 # ───────────────────────── update_document: modos ─────────────────────────
 
-@pytest.mark.parametrize("modo,esperado", [("replace", "replace"), ("append", "append"), ("reemplazar", "replace"),
-                                           ("anexar", "append")])
-def test_modos_ingleses_y_espanoles_hasta_1_1(srv, proyecto, modo, esperado):
+@pytest.mark.parametrize("modo,esperado", [("replace", "replace"), ("append", "append")])
+def test_modos_ingleses(srv, proyecto, modo, esperado):
     srv.create_document(project="demo", path="docs/n.md", content="uno")
     assert f"saved ({esperado})" in srv.update_document(project="demo", path="docs/n.md", content="dos", mode=modo)
     texto = (proyecto["repo"] / "docs" / "n.md").read_text()
@@ -250,7 +249,7 @@ def test_modos_ingleses_y_espanoles_hasta_1_1(srv, proyecto, modo, esperado):
 def test_modo_invalido(srv, proyecto):
     srv.create_document(project="demo", path="docs/n.md", content="uno")
     assert srv.update_document(project="demo", path="docs/n.md", content="x", mode="pisar").startswith(
-        "ERROR: Invalid mode: 'replace' or 'append'")
+        "ERROR: Invalid mode: replace, append")
 
 
 # ───────────────────────── textos en inglés ─────────────────────────

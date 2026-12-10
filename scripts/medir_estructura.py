@@ -3,8 +3,8 @@
 content. `lecturas` measures how much Claude Code context goes into Read calls on code files; `repos` measures the
 size of code files in git repositories and how many lines get added to files that were already large.
 
-    python3 scripts/medir_estructura.py lecturas --dias 14 [--base DIR] [--proyecto RUTA]... [--rutas]
-    python3 scripts/medir_estructura.py repos RUTA... [--dias 30] [--rutas]
+    python3 scripts/medir_estructura.py lecturas --days 14 [--base DIR] [--project RUTA]... [--rutas]
+    python3 scripts/medir_estructura.py repos RUTA... [--days 30] [--rutas]
 """
 from __future__ import annotations
 
@@ -583,25 +583,25 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("lecturas", help="Read calls on code in Claude Code transcripts")
-    a.add_argument("--dias", type=float, required=True)
+    a.add_argument("--days", type=float, required=True)
     a.add_argument("--base")
-    a.add_argument("--proyecto", action="append", default=[])
+    a.add_argument("--project", action="append", default=[])
     a.add_argument("--rutas", action="store_true")
     b = sub.add_parser("repos", help="code file sizes and lines added to large files")
     b.add_argument("repos", nargs="+")
-    b.add_argument("--dias", type=int, default=30)
+    b.add_argument("--days", type=int, default=30)
     b.add_argument("--rutas", action="store_true")
     args = ap.parse_args(argv)
     omit: Counter = Counter()
     if args.cmd == "lecturas":
         base = Path(args.base).expanduser() if args.base else directorio_base()
-        proyectos = [str(Path(p).expanduser().resolve()) for p in args.proyecto]
-        grupos = agrupar(cargar_sesiones(base, args.dias, omit), proyectos)
+        proyectos = [str(Path(p).expanduser().resolve()) for p in args.project]
+        grupos = agrupar(cargar_sesiones(base, args.days, omit), proyectos)
         print(informe_lecturas(grupos, omit, args.rutas, proyectos))
         return 0
     for repo in args.repos:
         try:
-            print(informe_repo(repo, medir_repo(repo, args.dias, omit), args.dias, args.rutas))
+            print(informe_repo(repo, medir_repo(repo, args.days, omit), args.days, args.rutas))
         except (RuntimeError, OSError) as e:
             print(f"== repo {os.path.basename(repo)} ==\nno medible: {e}")
     print(f"omitidas: {omit['lineas']} líneas, {omit['archivos']} archivos")

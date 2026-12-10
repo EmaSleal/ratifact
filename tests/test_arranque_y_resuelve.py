@@ -93,7 +93,7 @@ def test_open_md_igual_antes_y_despues(srv, proyecto):
     assert b"## Recently closed" in antes and b"Cuerpo" in antes and b"owner: Emanuel" in antes
     srv.get_context(project="demo")
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c",
-                        resolves="P-1, P-2 (parcial)")
+                        resolves="P-1, P-2 (partial)")
     srv.update_task(project="demo", id="T-001", status="merged")
     assert vista.read_bytes() == antes
 
@@ -122,7 +122,7 @@ def test_resuelve_normaliza_guarda_y_muestra_seccion(srv, proyecto):
     for tema in ("Parry", "Esquiva"):
         srv.add_pending(project="demo", topic=tema, context="c", kind="actionable", next="Resolver")
     salida = srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c",
-                                 resolves=" p-1 ,P-002( Parcial ) , P-01")
+                                 resolves=" p-1 ,P-002( Partial ) , P-01")
     assert salida.startswith("T-001 created"), salida
     texto = _tarea(proyecto["mem"])
     assert "\nresolves: P-001, P-002 (partial)\n" in texto
@@ -135,7 +135,7 @@ def test_resuelve_invalido_nombra_los_malos_y_no_escribe(srv, proyecto):
     srv.close_pending(project="demo", id="P-002", resolution="r")
     commits = log_git(proyecto["mem"])
     salida = srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c",
-                                 resolves="P-1, P-2 (parcial), p-99, ADR-1")
+                                 resolves="P-1, P-2 (partial), p-99, ADR-1")
     assert salida.startswith("ERROR:") and "P-001" not in salida, salida
     assert "P-002 (not open)" in salida and "P-099 (does not exist)" in salida and "ADR-001 (does not exist)" in salida
     assert not list((proyecto["mem"] / "tasks").glob("T-*.md")) and log_git(proyecto["mem"]) == commits
@@ -161,7 +161,7 @@ def test_integrada_recuerda_los_pendientes_abiertos_sin_tocarlos(srv, proyecto):
     for tema in ("Parry", "Esquiva", "Salto"):
         srv.add_pending(project="demo", topic=tema, context="c", kind="actionable", next="Resolver")
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c",
-                        resolves="P-1, P-2 (parcial), P-3")
+                        resolves="P-1, P-2 (partial), P-3")
     srv.close_pending(project="demo", id="P-3", resolution="r")
     pendientes = {p.name: p.read_bytes() for p in (proyecto["mem"] / "pending").glob("*.md")}
     salida = srv.update_task(project="demo", id="T-1", status="merged")
@@ -200,7 +200,7 @@ def test_analizar_uso_pendientes_referenciados_por_tareas_integradas(srv, proyec
         srv.add_pending(project="demo", topic=tema, context="c", kind="actionable", next="Resolver")
     srv.close_pending(project="demo", id="P-6", resolution="r")
     srv.create_task(project="demo", title="A", goal="Cubre P-002 y p-6", acceptance_criteria="c",
-                        resolves="P-1 (parcial)", out_of_scope="P-004", notes="P-005")
+                        resolves="P-1 (partial)", out_of_scope="P-004", notes="P-005")
     srv.update_task(project="demo", id="T-1", status="in_review", result="Queda P-003")
     srv.request_changes(project="demo", id="T-1", findings="Falta P-004")
     srv.update_task(project="demo", id="T-1", status="in_review", result="Sigue P-005")
