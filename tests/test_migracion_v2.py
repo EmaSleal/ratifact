@@ -114,7 +114,7 @@ def test_vistas_regeneradas_esquema_e_intocables(srv, proyecto_v1):
     assert "**P-001** Elegir arte · owner: Emanuel" in _leer(mem, "OPEN.md")
     assert "P-002 Elegir música (closed 2026-10-05)" in _leer(mem, "OPEN.md")
     assert json.loads(_leer(mem, "schema.json")) == {"version": 2, "content_language": "es"}
-    assert json.loads(_leer(mem, "esquema.json")) == {"version": 2}                   # centinela (ADR-030)
+    assert not (mem / "esquema.json").exists()                                        # sin centinela desde 1.1
     for rel in ("INDEX.md", "docs/notas.md", ".gitignore"):
         assert (mem / rel).read_bytes() == antes[rel], rel
     assert "Content language: es" in srv.get_context(project="demo")

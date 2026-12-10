@@ -13,8 +13,8 @@ from conftest import RAIZ_REPO
 
 def _correr(entorno, cuerpo, elicitacion=None):
     async def principal():
-        params = StdioServerParameters(command=sys.executable, args=[str(RAIZ_REPO / "servidor.py")],
-                                       env={**os.environ, **entorno["env"]})
+        params = StdioServerParameters(command=sys.executable, args=["-m", "ratifact", "serve"],
+                                       env={**os.environ, "PYTHONPATH": str(RAIZ_REPO), **entorno["env"]})
         async with stdio_client(params) as (r, w):
             async with ClientSession(r, w, elicitation_callback=elicitacion) as s:
                 await s.initialize()
@@ -99,18 +99,16 @@ def test_confirmar_lote_acepta_lista_por_mcp(srv, proyecto, entorno):
     assert "2 → accepted" in salida
 
 
-@pytest.mark.parametrize("comando", [[sys.executable], ["uv", "run", "--script"]], ids=["python", "uv"])
-def test_arranca_desde_cualquier_carpeta(entorno, tmp_path, comando):
-    """servidor.py importa el paquete ratifact aunque el cwd esté fuera del repositorio."""
-    if comando[0] == "uv" and not shutil.which("uv"):
-        pytest.skip("uv no está instalado")
+def test_arranca_desde_cualquier_carpeta(entorno, tmp_path):
+    """`python -m ratifact serve` arranca aunque el cwd esté fuera del repositorio."""
     cwd = tmp_path / "otra_carpeta"
     cwd.mkdir()
     assert RAIZ_REPO not in cwd.resolve().parents
 
     async def principal():
-        params = StdioServerParameters(command=comando[0], args=[*comando[1:], str(RAIZ_REPO / "servidor.py")],
-                                       env={**os.environ, **entorno["env"]}, cwd=str(cwd))
+        params = StdioServerParameters(command=sys.executable, args=["-m", "ratifact", "serve"],
+                                       env={**os.environ, "PYTHONPATH": str(RAIZ_REPO), **entorno["env"]},
+                                       cwd=str(cwd))
         async with stdio_client(params) as (r, w):
             async with ClientSession(r, w) as s:
                 await s.initialize()

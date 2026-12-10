@@ -35,7 +35,7 @@ TIPO_DE_CARPETA_V1 = {"decisiones": "decision", "pendientes": "pendiente", "tare
 def _normalizar_estado(tipo: str, valor: str) -> str:
     """Estado recibido en un parámetro, en español (v1) o inglés (v2), → inglés. "en_curso" y "in_progress" →
     "in_progress". Valor desconocido → ErrorMemoria con los válidos."""
-    from ratifact.config import ErrorMemoria     # aquí y no arriba: config importa este módulo (alias de rutas)
+    from ratifact.config import ErrorMemoria     # aquí y no arriba: config importa este módulo (VISTAS_V1)
     v = valor.strip().lower()
     if v in ESTADOS[tipo]:
         return v
@@ -46,7 +46,7 @@ def _normalizar_estado(tipo: str, valor: str) -> str:
 
 
 # ───────────────────────── contrato v1 (T-011, docs/v1-english-naming.md §3, §4 y addenda) ─────────────────────────
-# Herramientas: nombre en español (contrato v0) → nombre en inglés. Lo usan analizar_uso (agrega el historial de
+# Herramientas: nombre en español (contrato v0) → nombre en inglés. Lo usan `ratifact report` (agrega el historial de
 # telemetría por herramienta) y la prueba de contrato. amend_task y read_task nacen en inglés (sin predecesor).
 HERRAMIENTAS_V0 = {
     "listar_proyectos": "list_projects", "obtener_contexto": "get_context", "registrar_proyecto": "register_project",

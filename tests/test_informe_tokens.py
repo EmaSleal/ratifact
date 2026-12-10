@@ -107,7 +107,7 @@ def test_off_no_abre_transcripciones(srv, proyecto, entorno, claude, monkeypatch
 def test_valor_invalido_es_off_y_doctor_lo_informa(srv, proyecto, entorno, hogar_doctor):
     from ratifact import doctor, modelos
     _activar(entorno, "always")
-    assert modelos.token_usage(modelos.ruta_settings(Path(os.environ["MEMORIA_PROYECTOS_CONFIG"]))) == "off"
+    assert modelos.token_usage(modelos.ruta_settings(Path(os.environ["RATIFACT_CONFIG"]))) == "off"
     lineas, acciones = doctor.informe(procesos=lambda: [])
     assert any("invalid `token_usage` 'always'" in a for a in acciones)
     assert not any("token_usage: " in l for l in lineas if l.startswith("Settings:"))

@@ -13,8 +13,7 @@ from ratifact.busqueda import _resultados
 from ratifact.catalogo import (_bloque_objetivos, _bloque_pendientes, _es_carpeta_de_registros, _linea_compacta,
                                _registros_en, _resolver_id)
 from ratifact.config import (CARPETAS_IGNORADAS, EXT_TEXTO, LIMITE_INDICE, LIMITE_LECTURA, MEM, ErrorMemoria,
-                             _aviso_alias, _es_repo, _mem, _proyectos, _raiz, _repos, _ruta_segura, _traducir_alias,
-                             _valor)
+                             _es_repo, _mem, _proyectos, _raiz, _repos, _ruta_segura, _valor)
 from ratifact.esquema import _bloqueo, _idioma_contenido, _version_esquema
 from ratifact.herramientas.decisiones_visibilidad import _linea_propuestas
 from ratifact.idioma import linea_contenido
@@ -173,15 +172,11 @@ def list_documents(project: str, folder: str = "docs") -> str:
     """Lists files (with size) under a project folder.
     In .project/decisions, objectives, pending and tasks it lists one record per line: "ID · status · title" (title cut at 100
     characters with "…", no path; pass the ID to read_document). Other files in those folders show path and size.
-    A path with a v1 folder (.project/tareas, decisiones, pendientes, sesiones) is translated and flagged.
     If the full listing is too large, it is summarized by levels: unexpanded folders with their file count
     ("module/ (38 files)"); ask for a more specific `folder` to see the detail."""
     proyecto, carpeta = project, folder
 
-    def f():
-        carpeta_real = _traducir_alias(proyecto, carpeta)
-        return _aviso_alias() + _listar(proyecto, carpeta_real)
-    return _ejecutar(f)
+    return _ejecutar(lambda: _listar(proyecto, carpeta))
 
 
 def _listar(proyecto: str, carpeta: str) -> str:
@@ -204,8 +199,7 @@ def _listar(proyecto: str, carpeta: str) -> str:
 def read_document(project: str, path: str, from_line: int = 1, to_line: int = 0) -> str:
     """Reads a project text file, optionally a line range (1-based, inclusive).
     Also accepts a memory record id ("T-24", "tasks/T-024.md", "ADR-NNN-slug.md"): if the path does not exist, it
-    reads the real record and prepends the line "(→ .project/<folder>/<file>)". A path with a v1 folder
-    (.project/tareas/…, .project/acuerdos.md…) is translated and flagged the same way.
+    reads the real record and prepends the line "(→ .project/<folder>/<file>)".
     A task file read whole (no range) returns the read_task brief (spec, amendments, the latest relevant block)
     preceded by a line saying how to get the full file: call again with an explicit range (from_line=1,
     to_line=<last line>). Any explicit range reads the file as is, and so do all other files."""
@@ -213,7 +207,7 @@ def read_document(project: str, path: str, from_line: int = 1, to_line: int = 0)
 
     def f():
         p = _ruta_segura(proyecto, ruta)
-        aviso = alias = _aviso_alias()
+        aviso = ""
         if p.is_dir():
             raise ErrorMemoria(f"{ruta} is a folder; to see its content use list_documents(\"{proyecto}\", "
                                f"\"{ruta.rstrip('/')}\").")
@@ -230,7 +224,7 @@ def read_document(project: str, path: str, from_line: int = 1, to_line: int = 0)
         if desde_linea == 1 and hasta_linea == 0 and p.resolve().parent == (_mem(proyecto) / TAREAS).resolve():
             from ratifact.herramientas.tareas_brief import read_task    # lazy: avoids a circular import
             id_ = _leer_registro(p)[0].get("id", "")
-            return (alias + f"Task file: showing the read_task brief. For the full file, call read_document with an "
+            return (f"Task file: showing the read_task brief. For the full file, call read_document with an "
                     f"explicit range (from_line=1, to_line={len(lineas)}).\n"
                     + read_task.__wrapped__(proyecto, id_))
         fin = hasta_linea if hasta_linea > 0 else len(lineas)
@@ -242,7 +236,6 @@ def read_document(project: str, path: str, from_line: int = 1, to_line: int = 0)
 
 
 def _escribir_documento(proyecto: str, ruta: str, contenido: str, nuevo: bool, anexar: bool, motivo: str) -> str:
-    ruta = _traducir_alias(proyecto, ruta, escribir=True)
     p = _ruta_segura(proyecto, ruta, escribir=True)
     if p.suffix not in EXT_TEXTO:
         raise ErrorMemoria("Text files only; binary files are produced by the coding agent.")
@@ -256,7 +249,7 @@ def _escribir_documento(proyecto: str, ruta: str, contenido: str, nuevo: bool, a
         accion = "crear" if nuevo else ("anexar" if anexar else "reemplazar")
         sha = _commit(proyecto, [p], f"{accion} {ruta}" + (f" — {motivo}" if motivo else ""))
         modo = "create" if nuevo else ("append" if anexar else "replace")
-        return f"{_aviso_alias()}{ruta} saved ({modo}) · commit {sha}"
+        return f"{ruta} saved ({modo}) · commit {sha}"
 
 
 @herramienta

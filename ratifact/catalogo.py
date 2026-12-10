@@ -13,14 +13,12 @@ from typing import NamedTuple
 from ratifact import registros as _registros
 from ratifact.config import MEM, ErrorMemoria, _mem
 from ratifact.registros import _buscar_registro, _clave_id, _leer_registro, _normalizar_id
-from ratifact.vocabulario import CARPETAS_V1, DECISIONES, OBJETIVOS, PENDIENTES, TAREAS
+from ratifact.vocabulario import DECISIONES, OBJETIVOS, PENDIENTES, TAREAS
 
 # prefijo del id → (carpeta de la memoria, tipo)
 TIPOS = {"ADR": (DECISIONES, "decision"), "OBJ": (OBJETIVOS, "objective"),
          "P": (PENDIENTES, "pending"), "T": (TAREAS, "task")}
 CARPETAS = {carpeta: prefijo for prefijo, (carpeta, _) in TIPOS.items()}
-# un id pedido con la carpeta v1 ("tareas/T-024.md") se resuelve igual (solo lectura, ADR-022)
-CARPETAS_ID = {**CARPETAS, **{v1: CARPETAS[v2] for v1, v2 in CARPETAS_V1.items() if v2 in CARPETAS}}
 
 
 class Registro(NamedTuple):
@@ -153,16 +151,16 @@ def _bloque_pendientes(proyecto: str) -> str:
 
 def _id_de_ruta(ruta: str) -> str | None:
     """Id que se pidió con una ruta que no existe: "T-24", "T-024.md", "tasks/T-024.md", ".project/tasks/T-024.md",
-    ".project/decisions/ADR-020-<slug equivocado>.md" (también con la carpeta v1: "tareas/T-024.md"). Solo si el resto
-    de la ruta apunta a la memoria (nada, una carpeta de registros, .project o .project/<carpeta de registros>) y el
-    prefijo es de un tipo conocido; así una ruta de código como "docs/T-001.md" o "src/T-1.java" nunca se resuelve a un registro."""
+    ".project/decisions/ADR-020-<slug equivocado>.md". Solo si el resto de la ruta apunta a la memoria (nada, una
+    carpeta de registros, .project o .project/<carpeta de registros>) y el prefijo es de un tipo conocido; así una
+    ruta de código como "docs/T-001.md" o "src/T-1.java" nunca se resuelve a un registro."""
     partes = Path(ruta.strip()).parts
     if not partes:
         return None
     padre = partes[:-1]
     if padre and padre[0] == MEM:
         padre = padre[1:]
-    if len(padre) > 1 or (padre and padre[0] not in CARPETAS_ID):
+    if len(padre) > 1 or (padre and padre[0] not in CARPETAS):
         return None
     m = re.fullmatch(r"([A-Za-z]+-\d+)(-[^/]*)?(\.md)?", partes[-1])
     id_ = _normalizar_id(m.group(1)) if m else ""

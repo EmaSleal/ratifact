@@ -1,6 +1,6 @@
 """Comando `ratifact` (ADR-032): `serve` (servidor MCP por stdio, lo que lanzan los clientes), `install` (configura
-los clientes MCP y /run-task, T-013), `report` (resumen del uso, antes analizar_uso.py), `doctor` (diagnóstico de solo
-lectura) y `upgrade` (paso explícito de ADR-029). `install` y `upgrade` sin `--apply` solo muestran el plan.
+los clientes MCP y /run-task, T-013), `report` (resumen del uso), `doctor` (diagnóstico de solo lectura) y `upgrade`
+(paso explícito de ADR-029). `install` y `upgrade` sin `--apply` solo muestran el plan.
 `ratifact --version` muestra la versión."""
 from __future__ import annotations
 

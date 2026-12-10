@@ -6,6 +6,7 @@ import importlib
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -34,14 +35,16 @@ def entorno(tmp_path, monkeypatch):
     gitconfig = tmp_path / "gitconfig"
     gitconfig.write_text("")
     variables = {
-        "MEMORIA_PROYECTOS_CONFIG": str(tmp_path / "projects.json"),
-        "MEMORIA_PROYECTOS_LOG": str(tmp_path / "logs" / "uso.jsonl"),
-        "MEMORIA_PROYECTOS_BASE": str(base),
+        "RATIFACT_CONFIG": str(tmp_path / "projects.json"),
+        "RATIFACT_LOG": str(tmp_path / "logs" / "uso.jsonl"),
+        "RATIFACT_BASE": str(base),
         "GIT_CONFIG_GLOBAL": str(gitconfig),     # sin firmas ni hooks del usuario
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_AUTHOR_NAME": "pruebas", "GIT_AUTHOR_EMAIL": "pruebas@local",
         "GIT_COMMITTER_NAME": "pruebas", "GIT_COMMITTER_EMAIL": "pruebas@local",
     }
+    for vieja in ("MEMORIA_PROYECTOS_CONFIG", "MEMORIA_PROYECTOS_LOG", "MEMORIA_PROYECTOS_BASE"):
+        monkeypatch.delenv(vieja, raising=False)
     for k, v in variables.items():
         monkeypatch.setenv(k, v)
     return {"base": base, "tmp": tmp_path, "env": variables}
@@ -64,13 +67,26 @@ MODULOS_RATIFACT = [
 ]
 
 
+_MODULOS_EXPUESTOS = (
+    "ratifact.config", "ratifact.registros", "ratifact.esquema", "ratifact.plantillas", "ratifact.app",
+    "ratifact.herramientas.contexto_documentos", "ratifact.herramientas.decisiones",
+    "ratifact.herramientas.objetivos", "ratifact.herramientas.pendientes_sesiones",
+    "ratifact.herramientas.tareas", "ratifact.herramientas.tareas_brief",
+    "ratifact.herramientas.proyectos", "ratifact.prompts",
+)
+
+
 def recargar_servidor():
-    """Recarga cada módulo de ratifact (en orden de dependencias) y luego servidor, para que lean las variables
-    de entorno actuales (MEMORIA_PROYECTOS_CONFIG / _LOG / _BASE se leen al importar)."""
-    import servidor
+    """Recarga cada módulo de ratifact (en orden de dependencias) para que lean las variables de entorno actuales
+    (RATIFACT_CONFIG / _LOG / _BASE se leen al importar) y devuelve un espacio de nombres con las herramientas."""
     for nombre in MODULOS_RATIFACT:
-        importlib.reload(importlib.import_module(nombre))
-    return importlib.reload(servidor)
+        importlib.import_module(nombre)
+    modulos = {nombre: importlib.reload(importlib.import_module(nombre)) for nombre in MODULOS_RATIFACT}
+    espacio = {}
+    for nombre in _MODULOS_EXPUESTOS:
+        espacio.update({k: v for k, v in vars(modulos[nombre]).items() if not k.startswith("__")})
+    espacio["mcp"] = modulos["ratifact.app"].mcp
+    return SimpleNamespace(**espacio)
 
 
 @pytest.fixture

@@ -29,7 +29,7 @@ def cliente(nombre=None, version="1.0", info=True):
 
 
 def _filas(entorno) -> list[dict]:
-    return [json.loads(l) for l in Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]).read_text().splitlines()]
+    return [json.loads(l) for l in Path(entorno["env"]["RATIFACT_LOG"]).read_text().splitlines()]
 
 
 # ───────────────────────── criterios 1-3: parser ─────────────────────────

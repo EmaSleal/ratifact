@@ -128,7 +128,7 @@ def test_add_objective_es_idempotente_y_registra_telemetria(srv, proyecto, entor
     assert len(list((proyecto["mem"] / "objectives").glob("OBJ-*.md"))) == 1
     assert log_git(proyecto["mem"]) == commits
 
-    filas = [json.loads(l) for l in Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]).read_text().splitlines()]
+    filas = [json.loads(l) for l in Path(entorno["env"]["RATIFACT_LOG"]).read_text().splitlines()]
     propias = [f for f in filas if f["herramienta"] == "add_objective"]
     assert len(propias) == 2
     assert propias[0]["duplicado"] is False and propias[0]["error"] is False

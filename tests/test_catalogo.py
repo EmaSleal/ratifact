@@ -58,37 +58,28 @@ def test_catalogo_lee_el_frontmatter_en_cada_llamada_sin_escribir(srv, memoria):
 
 # ───────────────────────── criterio 2: read_document resuelve ids ─────────────────────────
 
-def _sin_alias(salida: str) -> str:
-    """A v1 folder path is flagged with its own "(→ …)" translation line first; the rest is the task output."""
-    return salida.split("\n", 1)[1] if salida.startswith("(→ ") and "\nTask file:" in salida else salida
-
-
 def _aviso_tarea(real) -> str:
     n = len(real.read_text().splitlines())
     return ("Task file: showing the read_task brief. For the full file, call read_document with an explicit range "
             f"(from_line=1, to_line={n}).")
 
 
-@pytest.mark.parametrize("ruta", ["T-24", "T-024", "T-024.md", "tasks/T-024.md", ".project/tasks/T-024.md", "t-24",
-                                  "tareas/T-024.md", ".project/tareas/T-024.md"])     # también con la carpeta v1
+@pytest.mark.parametrize("ruta", ["T-24", "T-024", "T-024.md", "tasks/T-024.md", ".project/tasks/T-024.md", "t-24"])
 def test_leer_documento_resuelve_formas_de_id(srv, memoria, ruta):
-    salida = _sin_alias(srv.read_document(project="demo", path=ruta))
+    salida = srv.read_document(project="demo", path=ruta)
     assert salida == _aviso_tarea(memoria / "tasks" / "T-024-navegación-por-id.md") + "\n" + srv.read_task(
         project="demo", id="T-024"), salida
 
 
 @pytest.mark.parametrize("ruta,real,cuerpo", [
-    ("pendientes/P-8.md", "pending/P-008-tema-8.md", "Cuerpo de P-008"),       # rutas v1 de los logs
-    ("pendientes/P-042.md", "pending/P-042-tema-42.md", "Cuerpo de P-042"),
-    (".project/tareas/T-001.md", "tasks/T-001-primera-tarea.md", "# T-001 — Primera tarea"),
-    ("tareas/T-010.md", "tasks/T-010-décima-tarea.md", "# T-010 — Décima tarea"),
-    (".project/decisiones/ADR-020-objectmapper-de-spring-boot-y-errores-ht.md", f"decisions/{ADR_020}", "Cuerpo de ADR-020"),
-    ("pending/P-8.md", "pending/P-008-tema-8.md", "Cuerpo de P-008"),             # y sus equivalentes v2
+    ("pending/P-8.md", "pending/P-008-tema-8.md", "Cuerpo de P-008"),
+    ("pending/P-042.md", "pending/P-042-tema-42.md", "Cuerpo de P-042"),
+    (".project/tasks/T-001.md", "tasks/T-001-primera-tarea.md", "# T-001 — Primera tarea"),
+    ("tasks/T-010.md", "tasks/T-010-décima-tarea.md", "# T-010 — Décima tarea"),
     (".project/decisions/ADR-020-slug-equivocado.md", f"decisions/{ADR_020}", "Cuerpo de ADR-020"),
 ])
 def test_leer_documento_resuelve_rutas_reales_de_los_logs(srv, memoria, ruta, real, cuerpo):
-    salida = _sin_alias(srv.read_document(project="demo", path=ruta)) if real.startswith("tasks/") \
-        else srv.read_document(project="demo", path=ruta)
+    salida = srv.read_document(project="demo", path=ruta)
     if real.startswith("tasks/"):                       # a whole task file is the read_task brief (+ notice)
         assert salida == _aviso_tarea(memoria / real) + "\n" + srv.read_task(project="demo", id=real[6:11]), salida
         return
@@ -137,7 +128,7 @@ def test_ruta_exacta_se_lee_igual_que_antes(srv, memoria, proyecto):
 
 def test_id_inexistente_nombra_el_ultimo_de_su_tipo(srv, memoria):
     assert srv.read_document(project="demo", path="ADR-099") == "ERROR: ADR-099 does not exist; the latest is ADR-024."
-    assert srv.read_document(project="demo", path="tareas/T-2000.md") == "ERROR: T-2000 does not exist; the latest is T-1000."
+    assert srv.read_document(project="demo", path="tasks/T-2000.md") == "ERROR: T-2000 does not exist; the latest is T-1000."
 
 
 def test_id_inexistente_con_carpeta_vacia(srv, proyecto):

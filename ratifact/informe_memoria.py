@@ -1,4 +1,4 @@
-"""`ratifact report` (antes analizar_uso.py): indicadores que salen de las memorias, no del log — decisiones por
+"""`ratifact report`: indicadores que salen de las memorias, no del log — decisiones por
 estado y pendientes abiertos referenciados por tareas integradas. La configuración y la carpeta de proyectos se
 resuelven igual que el servidor (ratifact.config, en cada llamada) y la memoria con la clave "memory"/"memoria" o la
 ruta por defecto (config._mem_por_defecto: .ratifact/<nombre>, o .memorias/<nombre> si sigue ahí). Lee memorias v1

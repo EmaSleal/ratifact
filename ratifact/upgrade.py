@@ -93,7 +93,7 @@ def planificar(config: Path | None = None, base: Path | None = None,
         plan.config = nueva
         if plan.config_nueva.exists() and inst.config.resolve() != plan.config_nueva.resolve():
             plan.bloqueos.append(f"{plan.config_nueva} already exists but the configuration in use is {inst.config} "
-                                 "(set by RATIFACT_CONFIG / MEMORIA_PROYECTOS_CONFIG); merge them by hand.")
+                                 "(set by RATIFACT_CONFIG); merge them by hand.")
     viejo, nuevo = log_viejo or rutas.log_viejo(), rutas.log_por_defecto()
     if viejo and viejo.is_file() and not nuevo.exists() and viejo.resolve() != nuevo.resolve():
         plan.log = (viejo, nuevo)

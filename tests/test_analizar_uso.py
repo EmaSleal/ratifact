@@ -1,14 +1,13 @@
-"""analizar_uso.py lee el mismo log que escribe el servidor: --log, luego MEMORIA_PROYECTOS_LOG, luego
+"""`ratifact report` lee el mismo log que escribe el servidor: --log, luego RATIFACT_LOG, luego
 $XDG_STATE_HOME/ratifact/uso.jsonl (igual que LOG_USO). Si el archivo no existe, lo dice y termina con estado distinto de cero."""
 import datetime as dt
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
-import analizar_uso
 from conftest import RAIZ_REPO
+from ratifact import informe, informe_memoria
 
 
 def _escribir_log(ruta: Path, herramienta: str) -> Path:
@@ -20,18 +19,17 @@ def _escribir_log(ruta: Path, herramienta: str) -> Path:
 
 
 def _correr(monkeypatch, *argumentos: str) -> None:
-    monkeypatch.setattr(sys, "argv", ["analizar_uso.py", *argumentos])
-    analizar_uso.main()
+    informe.main(list(argumentos))
 
 
 def test_respeta_la_variable_de_entorno(entorno, monkeypatch, capsys):
-    _escribir_log(Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]), "herramienta_del_entorno")
+    _escribir_log(Path(entorno["env"]["RATIFACT_LOG"]), "herramienta_del_entorno")
     _correr(monkeypatch)
     assert "herramienta_del_entorno" in capsys.readouterr().out
 
 
 def test_log_tiene_prioridad_sobre_la_variable(entorno, monkeypatch, capsys):
-    _escribir_log(Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]), "herramienta_del_entorno")
+    _escribir_log(Path(entorno["env"]["RATIFACT_LOG"]), "herramienta_del_entorno")
     otro = _escribir_log(entorno["tmp"] / "otro" / "uso.jsonl", "herramienta_del_flag")
     _correr(monkeypatch, "--log", str(otro), "--dias", "3")
     salida = capsys.readouterr().out
@@ -44,10 +42,10 @@ def test_ruta_por_defecto_sin_variable_ni_flag(monkeypatch, tmp_path):
     monkeypatch.delenv("MEMORIA_PROYECTOS_LOG", raising=False)
     monkeypatch.delenv("RATIFACT_LOG", raising=False)
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "estado"))
-    assert analizar_uso.ruta_log(None) == tmp_path / "estado" / "ratifact" / "uso.jsonl"
+    assert informe.ruta_log(None) == tmp_path / "estado" / "ratifact" / "uso.jsonl"
     monkeypatch.delenv("XDG_STATE_HOME")
-    assert analizar_uso.ruta_log(None) == Path.home() / ".local" / "state" / "ratifact" / "uso.jsonl"
-    assert RAIZ_REPO not in analizar_uso.ruta_log(None).parents
+    assert informe.ruta_log(None) == Path.home() / ".local" / "state" / "ratifact" / "uso.jsonl"
+    assert RAIZ_REPO not in informe.ruta_log(None).parents
 
 
 def test_archivo_inexistente_avisa_y_sale_con_error(entorno, monkeypatch, capsys):
@@ -145,7 +143,7 @@ def _memorias(entorno) -> dict:
     _adr(entorno["base"] / ".memorias" / "otro" / "decisions", "ADR-010", "rejected", hoy, "No va")
     config = {"demo": {"ruta": str(entorno["base"] / "demo"), "memoria": str(mem_demo)},
               "otro": {"ruta": str(entorno["base"] / "otro")}}
-    Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"]).write_text(json.dumps(config), encoding="utf-8")
+    Path(entorno["env"]["RATIFACT_CONFIG"]).write_text(json.dumps(config), encoding="utf-8")
     return config
 
 
@@ -176,10 +174,11 @@ def test_decisiones_respetan_el_filtro_de_proyecto(entorno, monkeypatch, capsys)
 def test_decisiones_sin_projects_json_lo_dice(entorno, monkeypatch, capsys):
     log = _log_filas(entorno["tmp"] / "log" / "uso.jsonl", [{"herramienta": "search", "resp_chars": 10}])
     _correr(monkeypatch, "--log", str(log))
-    assert f"no configuration ({entorno['env']['MEMORIA_PROYECTOS_CONFIG']})" in capsys.readouterr().out
+    assert f"no configuration ({entorno['env']['RATIFACT_CONFIG']})" in capsys.readouterr().out
 
 
 def test_ruta_de_configuracion_igual_que_el_servidor(monkeypatch, tmp_path):
+    monkeypatch.delenv("RATIFACT_CONFIG", raising=False)
     monkeypatch.delenv("MEMORIA_PROYECTOS_CONFIG", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))          # independent of the real ~/.config of whoever runs the tests
-    assert analizar_uso.ruta_config() == Path.home() / ".config" / "memoria-proyectos" / "projects.json"
+    assert informe_memoria.ruta_config() == Path.home() / ".config" / "ratifact" / "projects.json"

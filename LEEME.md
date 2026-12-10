@@ -2,7 +2,7 @@
 
 English: [README.md](README.md) (qué es, instalación, primer proyecto, /run-task, comandos, integraciones, upgrade).
 
-Servidor MCP local (31 herramientas): comando `ratifact serve` (paquete instalable, sección 0; `servidor.py` es su envoltorio hasta 1.1). Proyectos registrados: `projects.json`.
+Servidor MCP local (31 herramientas): comando `ratifact serve` (paquete instalable, sección 0). Proyectos registrados: `projects.json`.
 Desde la v1 el contrato está en inglés: herramientas, parámetros, descripciones y respuestas
 (`docs/v1-english-naming.md`). Pasos para usuarios existentes después de actualizar: `docs/upgrade-v1.md`.
 
@@ -13,23 +13,20 @@ aparecen en `get_context` antes de los pendientes abiertos, y las tareas pueden 
 `create_task(..., objective="OBJ-NNN")` (visible junto al Goal en `read_task`).
 
 Variables de entorno: `RATIFACT_CONFIG` (projects.json), `RATIFACT_LOG` (telemetría), `RATIFACT_BASE` (carpeta de
-proyectos) y `RATIFACT_CLAUDE_CODE_TEMP` (carpeta temporal de Claude Code que revisa `ratifact doctor`; sin ella se resuelve en orden: `CLAUDE_CODE_TMPDIR` no vacía → `<valor>/claude-<uid>`; en Linux, `TMPDIR` no vacía → `<valor>/claude-<uid>`; si no, `/tmp/claude-<uid>`; doctor muestra la carpeta y la regla usada, y la ubicación sigue la documentación de Claude Code para macOS y Linux, Windows no está cubierto). Las anteriores `MEMORIA_PROYECTOS_*` siguen funcionando como respaldo hasta 1.1 (gana la nueva; el log del
-servidor avisa una vez por variable). Sin variable, la configuración es `~/.config/ratifact/projects.json` si existe, si
-no `~/.config/memoria-proyectos/projects.json` (no se mueve ni reescribe nada).
+proyectos) y `RATIFACT_CLAUDE_CODE_TEMP` (carpeta temporal de Claude Code que revisa `ratifact doctor`; sin ella se resuelve en orden: `CLAUDE_CODE_TMPDIR` no vacía → `<valor>/claude-<uid>`; en Linux, `TMPDIR` no vacía → `<valor>/claude-<uid>`; si no, `/tmp/claude-<uid>`; doctor muestra la carpeta y la regla usada, y la ubicación sigue la documentación de Claude Code para macOS y Linux, Windows no está cubierto). Son las únicas variables que lee el servidor: cualquier `MEMORIA_PROYECTOS_*` residual se ignora con un aviso en stderr y la reporta `ratifact doctor`. Sin `RATIFACT_CONFIG`, la configuración es siempre `~/.config/ratifact/projects.json`.
 
 ## 0. Comando `ratifact` (instalación fija)
 El repositorio es un paquete instalable (`pyproject.toml`, MIT). `uv tool install ratifact` (desde PyPI) o
 `uv tool install ~/Projects/.memoria-proyectos` (desde la copia local) instala una copia fija (no editable) y deja el
 ejecutable `~/.local/bin/ratifact`; después de cada integración en main: `uv tool install --reinstall
 ~/Projects/.memoria-proyectos`, reiniciar los clientes y verificar con `ratifact doctor` (procedimiento completo en
-"Desfase de versiones", más abajo). Los clientes se configuran con `ratifact install --apply`
-(sección 1); las configuraciones viejas con `servidor.py` siguen funcionando hasta 1.1.
+"Desfase de versiones", más abajo). Los clientes se configuran con `ratifact install --apply` (sección 1).
 
 | Subcomando | Qué hace |
 |---|---|
-| `ratifact serve` | Servidor MCP por stdio (lo que lanzan los clientes). `servidor.py` es un envoltorio de esto hasta 1.1. |
+| `ratifact serve` | Servidor MCP por stdio (lo que lanzan los clientes). |
 | `ratifact install [--apply] [--client NOMBRE]` | Configura los clientes MCP que encuentra (Claude Desktop, Claude Code, Pi, Codex) y enlaza `/run-task` (sección 1). Sin `--apply` solo muestra el plan. |
-| `ratifact report [--days N] [--project P] [--log RUTA]` | Resumen del uso (sección 7). `analizar_uso.py` es un envoltorio hasta 1.1 (acepta `--dias`/`--proyecto`). |
+| `ratifact report [--days N] [--project P] [--log RUTA]` | Resumen del uso (sección 7; acepta también `--dias`/`--proyecto`). |
 | `ratifact doctor` | Solo lectura: versión y de dónde corre (instalación fija o copia de trabajo, con aviso), configuración usada y grafía de sus claves, por proyecto código, memoria (ruta, esquema, `.memorias/` viejo o `.ratifact/` nuevo, estado git) e integraciones detectadas, además de su `main_branch` y `size_baseline` configurados (por repositorio en los proyectos de varios repos) y si el archivo de línea base existe en la rama principal (solo informa: ni acción pendiente ni cambio del código de salida), log, variables `MEMORIA_PROYECTOS_*` y acciones pendientes, el estado de cada cliente (configurado con ratifact / configuración vieja / sin configurar / no encontrado), el build, si la fuente local es más nueva que la instalación, los procesos `ratifact serve` vivos y el espacio temporal de Claude Code (carpeta y regla que la eligió: `RATIFACT_CLAUDE_CODE_TEMP`, `CLAUDE_CODE_TMPDIR`, `TMPDIR` en Linux o `/tmp/claude-<uid>/`; si no existe, lo dice con la regla usada; los nombres de archivo que parecen volcados de datos o archivos env generan un aviso, los de certificados y claves solo se listan, el nombre es un indicio y nunca una garantía, y un recorrido cortado muestra los tamaños como "at least" y cuenta como aviso). Sale con 0 si no hay nada pendiente, 1 si hay acciones. Si no existe la configuración por defecto pero hay servidores corriendo con `RATIFACT_CONFIG`/`MEMORIA_PROYECTOS_CONFIG` o un `projects.json` junto al repositorio de origen, sugiere el comando exacto (`RATIFACT_CONFIG=<ruta> ratifact upgrade`). |
 | `ratifact upgrade` | Paso explícito, con todos los clientes cerrados. Sin opciones solo muestra el plan; `--apply` lo ejecuta: migra a v2 las memorias v1, mueve `<base>/.memorias/<p>` a `<base>/.ratifact/<p>` (las rutas propias nunca se mueven), escribe `~/.config/ratifact/projects.json` con claves en inglés y renombra el viejo a `projects.json.bak-v1`, regenera las vistas y copia el log viejo. Aborta si hay un servidor corriendo con esa configuración, un `.lock` tomado o una memoria con cambios sin commit (cabecera "Aborted — nothing was changed:", el plan y los motivos; código de salida 1); idempotente; si un paso falla, lo revierte. |
 | `ratifact --version` | Versión instalada. |
@@ -66,7 +63,7 @@ Desktop, sección 10). Reinicie los clientes después.
 
 ## Nota de versión
 El servidor fija `mcp>=1.2,<2`. La serie 2.x de la librería `mcp` cambió la API y el servidor se desconecta al
-arrancar. No quite ese límite sin probar antes con `./diagnostico.sh`.
+arrancar. No quite ese límite sin comprobar el arranque y verificar con `ratifact doctor`.
 
 ## 2. Claude Code
 Lo configura `ratifact install --apply` (sección 1): equivale a
@@ -342,10 +339,8 @@ Al escribir se conserva la grafía que ya tiene la entrada. Renombrar las claves
 ## 7. Telemetría
 Cada llamada a una herramienta agrega una línea a `~/.local/state/ratifact/uso.jsonl` (`$XDG_STATE_HOME/ratifact/`; hasta
 antes de instalarse como paquete era `<repo>/logs/uso.jsonl`, y `ratifact upgrade` lo copia si el nuevo no existe) con herramienta, proyecto,
-tamaños, duración y error; nunca el contenido. Resumen: `ratifact report --days 7` (opcional `--project game`; también
-`python3 ~/Projects/.memoria-proyectos/analizar_uso.py --dias 7` hasta 1.1).
-El informe lee el mismo log que escribe el servidor: `--log <ruta>` si se indica, si no `RATIFACT_LOG` (o
-`MEMORIA_PROYECTOS_LOG`), y si no `~/.local/state/ratifact/uso.jsonl`. Las filas guardan el nombre inglés de la herramienta; las anteriores
+tamaños, duración y error; nunca el contenido. Resumen: `ratifact report --days 7` (opcional `--project game`).
+El informe lee el mismo log que escribe el servidor: `--log <ruta>` si se indica, si no `RATIFACT_LOG`, y si no `~/.local/state/ratifact/uso.jsonl`. Las filas guardan el nombre inglés de la herramienta; las anteriores
 a la v1 (nombre en español) se traducen al agregar, así el historial suma por herramienta. Si el archivo no existe, lo informa con su ruta y termina con error.
 `get_context` avisa cuando INDEX.md acumula 5 o más cambios sin regenerarse.
 Arranque compacto: `get_context` ya no incluye `OPEN.md`. Después de INDEX.md muestra
@@ -354,12 +349,11 @@ cortado a 100 caracteres, sin extracto ni dueño) y cierra con `Detail: read_doc
 pendientes abiertos, solo "# Open items (0)". "Recently closed" no sale en el arranque. `OPEN.md`
 sigue generándose en disco. Al final, la línea "Content language: <content_language> — …" pide escribir el contenido de
 los registros en ese idioma; las respuestas de las herramientas son siempre en inglés.
-El resumen de `analizar_uso.py` agrega el tamaño de `get_context` por proyecto (p50/máx en caracteres y ~tokens,
+El resumen de `ratifact report` agrega el tamaño de `get_context` por proyecto (p50/máx en caracteres y ~tokens,
 con aviso si el p50 supera la referencia de 2.000 tokens = 8.000 caracteres) y la sección "Pendientes abiertos
 referenciados por tareas integradas": por proyecto, los declarados en `resolves` y los mencionados en el texto de la
 tarea (spec —objetivo, criterios, revisiones— y Result; no cuentan Out of scope, Notes, How to verify ni Resolves),
-con la tarea y su fecha de integración. Lee memorias v1 y v2. También cuenta, por proyecto, las rutas v1 traducidas
-(`alias_ruta` en el log; ver sección 13). Además, `ratifact report` incluye una sección de solo lectura con el flujo
+con la tarea y su fecha de integración. Lee memorias v1 y v2. Además, `ratifact report` incluye una sección de solo lectura con el flujo
 de tareas por proyecto, calculado desde el historial git de cada memoria: mediana y promedio de permanencia por estado
 (`todo`, `in_progress`, `in_review`, `changes_requested`), proporción de retrabajo y trabajo en curso actual. El estado
 con mayor mediana lleva una marca informativa (`longest wait`), recordando que la cola más larga suele formarse delante
@@ -430,14 +424,12 @@ Migración automática (v1 → v2), en el **primer acceso** a cada memoria (cual
 - Si algo falla (un paso o el commit), la memoria vuelve exactamente al tag (y se borra el tag); la herramienta da el
   error y la próxima llamada lo reintenta.
 - Vuelta atrás manual: `git -C <memoria> checkout pre-v2` (o `reset --hard pre-v2`) devuelve el árbol anterior.
-- Se mantiene `esquema.json` con `{"version": 2}` como centinela: un servidor anterior a v2 lee "v2" y se niega
-  ("usa el esquema v2 y este servidor solo conoce hasta v1"), sin tocar nada. Se quita en 1.1.
+- Solo se escribe `schema.json`: al migrar una memoria v0/v1, `esquema.json` se elimina en el mismo commit (en memorias
+  v2 ya migradas anteriormente, un `esquema.json` existente no se toca).
 - Despliegue: reinicie todos los clientes (Claude Desktop, Claude Code, Pi, Codex) antes de la primera llamada.
-- Rutas v1 (`.project/tareas/T-001.md`, `.project/acuerdos.md`…, que siguen apareciendo en INDEX.md, docs/ y chats
-  viejos): se traduce solo el primer tramo después de `.project/` y la respuesta empieza con
-  "(→ .project/<ruta nueva>)". Las vistas no se escriben a mano (ni con el nombre viejo ni con el nuevo). Si una memoria
-  tiene a la vez la carpeta v1 y la v2, la llamada falla. Cada uso queda en la telemetría (`alias_ruta`); el alias se
-  quita en 1.1 cuando `analizar_uso.py` muestre que no se usa.
+- Las vistas generadas (`DECISIONS.md`, `OPEN.md` y sus nombres anteriores `acuerdos.md`, `abiertas.md`) nunca se
+  escriben a mano. Los alias de rutas v1 fueron retirados: use siempre las rutas v2 (`.project/tasks/…`,
+  `.project/DECISIONS.md`, etc.).
 
 Una memoria más nueva que el servidor (p. ej. otro equipo con una versión posterior) no se modifica: el servidor pide
 actualizar ratifact. `list_projects` muestra la versión de cada memoria.
@@ -522,13 +514,12 @@ Esto existe porque la llamada a una tool puede perderse en la capa del cliente (
 timeout de 120 s) sin que el modelo sepa si el servidor llegó a ejecutarla; con esto, reintentar a ciegas es
 seguro. No hay idempotency key del cliente (fuera de alcance v1): la detección es solo por título + estado +
 antigüedad. La telemetría registra estas llamadas como exitosas (`error: false`) con un flag `duplicado: true`,
-y `analizar_uso.py` reporta cuántas creaciones fueron duplicados detectados.
+y `ratifact report` reporta cuántas creaciones fueron duplicados detectados.
 
 
 ## 16. Code layout
 
-`servidor.py` es solo un envoltorio de `ratifact serve` hasta 1.1 (cabecera PEP 723, agrega su carpeta a `sys.path`,
-importa el paquete `ratifact/` y llama a `ratifact.cli`); el punto de entrada es el comando `ratifact` (sección 0). El código
+El punto de entrada es el comando `ratifact` (`ratifact.cli`, también invocable con `python -m ratifact`; sección 0). El código
 vive en `ratifact/`; ningún módulo supera 300 líneas y no hay importaciones circulares:
 
 | Módulo | Responsabilidad |
@@ -539,14 +530,14 @@ vive en `ratifact/`; ningún módulo supera 300 líneas y no hay importaciones c
 | `ratifact/archivos.py` | Escritura segura de archivos de otros programas: validación, respaldo `.bak-ratifact-<fecha>` y reemplazo atómico. |
 | `ratifact/skills/` | Skill `run-task`, incluida en el paquete. |
 | `ratifact/rutas.py` | Rutas sin projects.json: configuración nueva/vieja, log por defecto (XDG), copia de trabajo o instalación fija y repositorio de origen. |
-| `ratifact/informe.py`, `ratifact/informe_memoria.py` | `ratifact report` (antes `analizar_uso.py`): agregados del log y los indicadores que salen de las memorias. |
+| `ratifact/informe.py`, `ratifact/informe_memoria.py` | `ratifact report`: agregados del log y los indicadores que salen de las memorias. |
 | `ratifact/instalacion.py` | Inventario de solo lectura para doctor/upgrade: projects.json y sus claves, memorias (ubicación, esquema, git), integraciones, servidores en marcha y `.lock` tomados. |
 | `ratifact/doctor.py` | `ratifact doctor`. |
 | `ratifact/upgrade.py`, `ratifact/upgrade_aplicar.py` | `ratifact upgrade`: plan (sin cambios) y ejecución por pasos con vuelta atrás. |
 | `ratifact/app.py` | Instancia FastMCP `mcp`, decoradores `herramienta`/`herramienta_async`, telemetría (`LOG_USO`, `_registrar_uso`) y `_ejecutar`. |
-| `ratifact/config.py` | Rutas y configuración: `CONFIG` (projects.json, claves en español o inglés: `_valor`, `_clave_escritura`), `BASE_PROYECTOS`, `ErrorMemoria`, `_proyectos`, `_raiz`, `_mem`, ayudantes de repositorios, `_ruta_segura`, `_zonas_escritura` y el alias de rutas v1 (`_traducir_alias`). |
+| `ratifact/config.py` | Rutas y configuración: `CONFIG` (projects.json, claves en español o inglés: `_valor`, `_clave_escritura`), `BASE_PROYECTOS`, `ErrorMemoria`, `_proyectos`, `_raiz`, `_mem`, ayudantes de repositorios, `_ruta_segura` y `_zonas_escritura`. |
 | `ratifact/vocabulario.py` | Vocabulario del esquema v2 y su equivalente v1: carpetas, vistas, claves, estados por tipo y `_normalizar_estado` (parámetros en español o inglés); mapas del contrato v0 → v1 (`HERRAMIENTAS_V0`, `PARAMETROS_V0`, `PROMPTS_V0`, `MODOS_V0`). |
-| `ratifact/esquema.py` | `VERSION_ESQUEMA`, `MIGRACIONES`, versión (`schema.json` / centinela `esquema.json`), resguardos de la migración (repo limpio, tag, commit, vuelta atrás), `_asegurar_esquema` (primer acceso) y `_bloqueo`. |
+| `ratifact/esquema.py` | `VERSION_ESQUEMA`, `MIGRACIONES`, versión (`schema.json`; lectura de `esquema.json` solo para migrar v0/v1), resguardos de la migración (repo limpio, tag, commit, vuelta atrás), `_asegurar_esquema` (primer acceso) y `_bloqueo`. |
 | `ratifact/migracion_v2.py` | Migración v1 → v2: carpetas, frontmatter, títulos, etiquetas de revisión y el informe del commit. |
 | `ratifact/registros.py` | Frontmatter (lectura/escritura), `_escribir_atomico`, `_commit`, ids y slugs, idempotencia, `_regenerar_vistas`, `_resumen_tareas`, `_hoy`/`_ahora`. |
 | `ratifact/catalogo.py` | Catálogo de la memoria derivado en cada llamada: `_catalogo`, resolución de ids de `read_document` (`_resolver_id`), registros de `list_documents` y coincidencias por id/título de `search` (id exacto y hasta 5 títulos al inicio de palabra) y el bloque de pendientes abiertos de `get_context` (`_bloque_pendientes`). Sin índice, caché ni watcher. |

@@ -425,7 +425,7 @@
       "nombre": "init_memory"
     },
     {
-      "descripcion": "Lists files (with size) under a project folder.\nIn .project/decisions, objectives, pending and tasks it lists one record per line: \"ID · status · title\" (title cut at 100\ncharacters with \"…\", no path; pass the ID to read_document). Other files in those folders show path and size.\nA path with a v1 folder (.project/tareas, decisiones, pendientes, sesiones) is translated and flagged.\nIf the full listing is too large, it is summarized by levels: unexpanded folders with their file count\n(\"module/ (38 files)\"); ask for a more specific `folder` to see the detail.",
+      "descripcion": "Lists files (with size) under a project folder.\nIn .project/decisions, objectives, pending and tasks it lists one record per line: \"ID · status · title\" (title cut at 100\ncharacters with \"…\", no path; pass the ID to read_document). Other files in those folders show path and size.\nIf the full listing is too large, it is summarized by levels: unexpanded folders with their file count\n(\"module/ (38 files)\"); ask for a more specific `folder` to see the detail.",
       "esquema_entrada": {
         "properties": {
           "folder": {
@@ -559,7 +559,7 @@
       "nombre": "propose_decision"
     },
     {
-      "descripcion": "Reads a project text file, optionally a line range (1-based, inclusive).\nAlso accepts a memory record id (\"T-24\", \"tasks/T-024.md\", \"ADR-NNN-slug.md\"): if the path does not exist, it\nreads the real record and prepends the line \"(→ .project/<folder>/<file>)\". A path with a v1 folder\n(.project/tareas/…, .project/acuerdos.md…) is translated and flagged the same way.\nA task file read whole (no range) returns the read_task brief (spec, amendments, the latest relevant block)\npreceded by a line saying how to get the full file: call again with an explicit range (from_line=1,\nto_line=<last line>). Any explicit range reads the file as is, and so do all other files.",
+      "descripcion": "Reads a project text file, optionally a line range (1-based, inclusive).\nAlso accepts a memory record id (\"T-24\", \"tasks/T-024.md\", \"ADR-NNN-slug.md\"): if the path does not exist, it\nreads the real record and prepends the line \"(→ .project/<folder>/<file>)\".\nA task file read whole (no range) returns the read_task brief (spec, amendments, the latest relevant block)\npreceded by a line saying how to get the full file: call again with an explicit range (from_line=1,\nto_line=<last line>). Any explicit range reads the file as is, and so do all other files.",
       "esquema_entrada": {
         "properties": {
           "from_line": {

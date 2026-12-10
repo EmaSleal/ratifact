@@ -81,8 +81,8 @@ def test_descripciones_normalizadas_al_registrar(srv):
 if __name__ == "__main__":
     import sys
     sys.path.insert(0, str(INSTANTANEA.parents[1]))
-    import servidor
-    INSTANTANEA.write_text(instantanea(servidor.mcp), encoding="utf-8")
+    from ratifact.cli import servidor
+    INSTANTANEA.write_text(instantanea(servidor()), encoding="utf-8")
     print(f"Instantánea escrita en {INSTANTANEA}")
 
 
