@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 SUFIJO_RESPALDO = ".bak-v1"     # ratifact upgrade renombra el projects.json viejo a projects.json.bak-v1 (ADR-029)
+_NOMBRE_PYPROJECT = re.compile(r"""^name\s*=\s*(?:"ratifact"|'ratifact')\s*(?:#.*)?$""", re.M)
 
 
 def config_nueva() -> Path:
@@ -43,9 +45,14 @@ def _paquete() -> Path:
 
 
 def es_copia_de_trabajo(paquete: Path | None = None) -> bool:
-    """¿El paquete corre desde el repositorio (pyproject.toml y servidor.py al lado) y no desde una instalación?"""
+    """¿El paquete corre desde el repositorio (pyproject.toml de ratifact y ratifact/__init__.py) y no instalado?"""
     raiz = (paquete or _paquete()).parent
-    return (raiz / "pyproject.toml").is_file() and (raiz / "servidor.py").is_file()
+    pyproject = raiz / "pyproject.toml"
+    try:
+        return (pyproject.is_file() and (raiz / "ratifact" / "__init__.py").is_file()
+                and bool(_NOMBRE_PYPROJECT.search(pyproject.read_text(encoding="utf-8"))))
+    except (OSError, UnicodeDecodeError):
+        return False
 
 
 def origen(paquete: Path | None = None) -> Path | None:

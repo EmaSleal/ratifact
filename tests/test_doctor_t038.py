@@ -210,7 +210,7 @@ def test_la_comprobacion_no_toca_arbol_ni_indice(tmp_path, entorno):
 def test_el_codigo_de_salida_no_cambia_con_los_campos(tmp_path, vieja, entorno, capsys):
     paquete = tmp_path / "site-packages" / "ratifact"
     paquete.mkdir(parents=True)
-    config = Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"])
+    config = Path(entorno["env"]["RATIFACT_CONFIG"])
 
     def correr():
         codigo = doctor.main(procesos=lambda: [], paquete=paquete, vivos=lambda: [])

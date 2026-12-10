@@ -4,10 +4,9 @@ distinguir mayúsculas ni acentos) y con tope de 5; el resto del presupuesto se 
 list_documents registra la `carpeta` en la telemetría."""
 import json
 import re
-import sys
 from pathlib import Path
 
-import analizar_uso
+from ratifact import informe
 
 CATALOGO = re.compile(r"^[A-Z]+-\d+ · ")
 
@@ -121,7 +120,7 @@ def test_no_repite_el_titulo_del_frontmatter_de_un_registro_mostrado(srv, proyec
 
 def test_listar_documentos_registra_la_carpeta(srv, proyecto, entorno):
     srv.list_documents(project="demo", folder=".project")
-    filas = [json.loads(l) for l in Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]).read_text().splitlines()]
+    filas = [json.loads(l) for l in Path(entorno["env"]["RATIFACT_LOG"]).read_text().splitlines()]
     assert [f for f in filas if f["herramienta"] == "list_documents"][-1]["carpeta"] == ".project"
 
 
@@ -129,8 +128,7 @@ def test_analizar_uso_muestra_la_carpeta_en_respuestas_grandes(srv, proyecto, en
     for n in range(150):
         (proyecto["repo"] / "docs" / f"archivo-{n:03d}.md").write_text("x\n")
     srv.list_documents(project="demo", folder="docs")
-    monkeypatch.setattr(sys, "argv", ["analizar_uso.py"])
-    analizar_uso.main()
+    informe.main([])
     seccion = capsys.readouterr().out.split("Largest responses")[1].splitlines()
     assert "list_documents" in seccion[1] and seccion[1].endswith(" · docs"), seccion[1]
 

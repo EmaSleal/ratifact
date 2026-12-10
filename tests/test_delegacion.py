@@ -14,7 +14,7 @@ WORKERS_OK = "Workers: explore/haiku×1, write/sonnet×2, verify/sonnet×1"
 
 
 def _config(entorno) -> Path:
-    return Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"])
+    return Path(entorno["env"]["RATIFACT_CONFIG"])
 
 
 def _settings(entorno, contenido) -> Path:

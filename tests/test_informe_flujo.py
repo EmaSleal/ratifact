@@ -45,7 +45,7 @@ def _commit_tarea(mem: Path, rel: str, estado: str, fecha: str, *, clave_estado:
 
 def _configurar_proyectos(entorno: dict, proyectos: dict[str, Path]) -> None:
     datos = {nombre: {"path": str(entorno["base"] / nombre), "memory": str(mem)} for nombre, mem in proyectos.items()}
-    Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"]).write_text(json.dumps(datos), encoding="utf-8")
+    Path(entorno["env"]["RATIFACT_CONFIG"]).write_text(json.dumps(datos), encoding="utf-8")
 
 
 def _correr_report(entorno: dict, capsys, *, dias: int = 14, proyecto: str | None = None) -> str:

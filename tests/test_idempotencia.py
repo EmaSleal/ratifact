@@ -185,7 +185,7 @@ def test_telemetria_marca_duplicado_sin_error(srv, proyecto, entorno):
     srv.propose_decision(project="demo", title="Usar Godot", decision="d", rationale="j")
     srv.propose_decision(project="demo", title="usar   godot", decision="d", rationale="j")
 
-    filas = [json.loads(l) for l in Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]).read_text().splitlines()]
+    filas = [json.loads(l) for l in Path(entorno["env"]["RATIFACT_LOG"]).read_text().splitlines()]
     propias = [f for f in filas if f["herramienta"] == "propose_decision"]
     assert len(propias) == 2
     assert propias[0]["duplicado"] is False and propias[0]["error"] is False
@@ -197,13 +197,8 @@ def test_analizar_uso_reporta_duplicados(srv, proyecto, entorno, monkeypatch, ca
     srv.add_pending(project="demo", topic="parry", context="c", kind="actionable", next="Revisar")
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c")
 
-    import sys
-    import analizar_uso
-    importlib_reload = __import__("importlib").reload
-    importlib_reload(analizar_uso)
-    monkeypatch.setattr(sys, "argv", ["analizar_uso.py"])   # MEMORIA_PROYECTOS_LOG ya apunta al log de la prueba
-
-    analizar_uso.main()
+    from ratifact import informe
+    informe.main([])
 
     salida = capsys.readouterr().out
     assert "Idempotent creations" in salida

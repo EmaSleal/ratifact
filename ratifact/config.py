@@ -5,47 +5,50 @@ from __future__ import annotations
 import json
 import os
 import sys
-from contextvars import ContextVar
 from pathlib import Path
 
 from ratifact import rutas
-from ratifact.vocabulario import CARPETAS_V1, VISTAS_V1
+from ratifact.vocabulario import VISTAS_V1
 
 
-# Variables de entorno (ADR-028): RATIFACT_* ganan; MEMORIA_PROYECTOS_* quedan como respaldo hasta 1.1, con una línea
-# de aviso en el log del servidor (stderr) la primera vez que se usa cada una.
+# Variables de entorno: solo se leen RATIFACT_*. Si una MEMORIA_PROYECTOS_* está definida y su par RATIFACT_* no,
+# se ignora con una sola línea de aviso en el log del servidor (stderr).
 _AVISOS_ENTORNO: set[str] = set()
 
 
 def _entorno(sufijo: str) -> str | None:
-    """RATIFACT_<sufijo> o, si no está, el respaldo deprecado MEMORIA_PROYECTOS_<sufijo> (aviso único en stderr)."""
+    """RATIFACT_<sufijo>. Si solo está MEMORIA_PROYECTOS_<sufijo>, se ignora con un aviso único en stderr."""
     nuevo = os.environ.get(f"RATIFACT_{sufijo}")
     if nuevo:
         return nuevo
-    viejo = os.environ.get(f"MEMORIA_PROYECTOS_{sufijo}")
-    if viejo and sufijo not in _AVISOS_ENTORNO:
+    if os.environ.get(f"MEMORIA_PROYECTOS_{sufijo}") and sufijo not in _AVISOS_ENTORNO:
         _AVISOS_ENTORNO.add(sufijo)
-        print(f"ratifact: MEMORIA_PROYECTOS_{sufijo} is deprecated; rename it to RATIFACT_{sufijo} "
-              "(the fallback is removed in 1.1).", file=sys.stderr)
-    return viejo or None
+        print(f"ratifact: MEMORIA_PROYECTOS_{sufijo} is ignored since 1.1; rename it to RATIFACT_{sufijo}.",
+              file=sys.stderr)
+    return None
+
+
+def aviso_config_vieja() -> str | None:
+    """Indicación cuando no hay RATIFACT_CONFIG ni config nueva pero existe la anterior a 1.1."""
+    if os.environ.get("RATIFACT_CONFIG"):
+        return None
+    vieja = rutas.config_vieja()
+    if not rutas.config_nueva().is_file() and vieja.is_file():
+        return (f"pre-1.1 configuration found at {vieja} (ignored since 1.1): "
+                "run `ratifact upgrade` to migrate it")
+    return None
 
 
 def _ruta_config() -> Path:
-    """RATIFACT_CONFIG (o MEMORIA_PROYECTOS_CONFIG); sin variable, ~/.config/ratifact/projects.json si existe, si no
-    ~/.config/memoria-proyectos/projects.json. Si la variable apunta a un projects.json que `ratifact upgrade` ya
-    renombró a .bak-v1 (ADR-029), se usa el nuevo con un aviso: las configuraciones de los clientes no se rompen."""
+    """RATIFACT_CONFIG si está definida; si no, ~/.config/ratifact/projects.json."""
     explicita = _entorno("CONFIG")
-    nueva = rutas.config_nueva()
     if explicita:
-        ruta = Path(explicita).expanduser()
-        if not ruta.exists() and rutas.respaldo(ruta).exists() and nueva.exists():
-            if "CONFIG_RENOMBRADA" not in _AVISOS_ENTORNO:
-                _AVISOS_ENTORNO.add("CONFIG_RENOMBRADA")
-                print(f"ratifact: {ruta} was moved to {nueva} by `ratifact upgrade`; using it. Remove the CONFIG "
-                      "variable from the client configuration.", file=sys.stderr)
-            return nueva
-        return ruta
-    return nueva if nueva.exists() else rutas.config_vieja()
+        return Path(explicita).expanduser()
+    aviso = aviso_config_vieja()
+    if aviso and "CONFIG_VIEJA" not in _AVISOS_ENTORNO:
+        _AVISOS_ENTORNO.add("CONFIG_VIEJA")
+        print(f"ratifact: {aviso}.", file=sys.stderr)
+    return rutas.config_nueva()
 
 
 def _base() -> Path:
@@ -194,41 +197,8 @@ def _zonas_escritura(proyecto: str) -> list[str]:
     return _valor(_proyectos()[proyecto], "escritura", [MEM, "docs"])
 
 
-# ───────────────────────── rutas v1 de la memoria (alias) ─────────────────────────
-# Tras la migración al esquema v2 siguen circulando rutas v1 (INDEX.md, docs/, cuerpos de registros, chats viejos):
-# ".project/tareas/T-024.md". Se traduce SOLO el primer tramo después de .project/, se avisa en la respuesta
-# ("(→ .project/<ruta nueva>)") y se registra en la telemetría (`alias_ruta`). Plan: se quita en 1.1, junto con el
-# esquema.json centinela (ADR-030) y el respaldo MEMORIA_PROYECTOS_* (ADR-028), cuando analizar_uso muestre que ya no
-# se usa.
-ALIAS_RUTA: ContextVar[str | None] = ContextVar("alias_ruta", default=None)
+# Vistas generadas: nunca se escriben a mano (también se bloquean los nombres v1 como protección).
 VISTAS = {*VISTAS_V1, *VISTAS_V1.values()}
-
-
-def _traducir_alias(proyecto: str, relativa: str, escribir: bool = False) -> str:
-    """".project/tareas/x" → ".project/tasks/x" (y acuerdos.md/abiertas.md → DECISIONS.md/OPEN.md, solo lectura). Las
-    rutas fuera de .project/ nunca se traducen. Si la memoria tiene la carpeta v1 y la v2 a la vez, ErrorMemoria."""
-    partes = Path(relativa).parts if relativa else ()
-    if len(partes) < 2 or partes[0] != MEM:
-        return relativa
-    if escribir and partes[1] in VISTAS and len(partes) == 2:
-        raise ErrorMemoria(f"{MEM}/{partes[1]} is a view: it is regenerated from the records (decisions and "
-                           "pending items) and is never written by hand.")
-    nuevo = CARPETAS_V1.get(partes[1]) or (VISTAS_V1.get(partes[1]) if len(partes) == 2 else None)
-    if not nuevo:
-        return relativa
-    mem = _mem(proyecto)
-    if (mem / partes[1]).exists() and (mem / nuevo).exists():
-        raise ErrorMemoria(f"The memory of '{proyecto}' ({mem}) is inconsistent: it has both {partes[1]} (v1) and "
-                           f"{nuevo} (v2). Check it with git before continuing; the path was not translated.")
-    traducida = Path(MEM, nuevo, *partes[2:]).as_posix()
-    ALIAS_RUTA.set(traducida)
-    return traducida
-
-
-def _aviso_alias() -> str:
-    """Línea "(→ .project/<ruta nueva>)" si esta llamada tradujo una ruta v1; vacía si no."""
-    alias = ALIAS_RUTA.get()
-    return f"(→ {alias})\n" if alias else ""
 
 
 def _ruta_segura(proyecto: str, relativa: str, escribir: bool = False) -> Path:
@@ -237,7 +207,6 @@ def _ruta_segura(proyecto: str, relativa: str, escribir: bool = False) -> Path:
     raiz = _raiz(proyecto)
     if not relativa or Path(relativa).is_absolute():
         raise ErrorMemoria("The path must be relative to the project root.")
-    relativa = _traducir_alias(proyecto, relativa, escribir)
     partes_rel = Path(relativa).parts
     if partes_rel and partes_rel[0] == MEM:
         mem = _mem(proyecto)
@@ -245,6 +214,9 @@ def _ruta_segura(proyecto: str, relativa: str, escribir: bool = False) -> Path:
         destino = destino.resolve()
         if destino != mem and mem not in destino.parents or ".git" in destino.relative_to(mem).parts:
             raise ErrorMemoria("Path outside the project memory.")
+        if escribir and destino.parent == mem and destino.name in VISTAS:
+            raise ErrorMemoria(f"{MEM}/{destino.name} is a view: it is regenerated from the records (decisions and "
+                               "pending items) and is never written by hand.")
         if escribir and MEM not in _zonas_escritura(proyecto):
             raise ErrorMemoria("Writing to the memory is not allowed.")
         return destino

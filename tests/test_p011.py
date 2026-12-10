@@ -27,7 +27,7 @@ def _antes(texto: str, primero: str, segundo: str) -> bool:
 
 
 def _filas_log(entorno) -> list[dict]:
-    return [json.loads(l) for l in Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]).read_text().splitlines()]
+    return [json.loads(l) for l in Path(entorno["env"]["RATIFACT_LOG"]).read_text().splitlines()]
 
 
 # ───────────────────────── orden numérico (ADR-101 antes que ADR-1000) ─────────────────────────

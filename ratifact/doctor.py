@@ -58,28 +58,22 @@ def _fuente(paquete: Path | None, acciones: list[str], recibo: Path | None = Non
 
 def _config(acciones: list[str]) -> list[str]:
     config = _ruta_config()
-    if os.environ.get("RATIFACT_CONFIG"):
-        fuente = "RATIFACT_CONFIG"
-    elif os.environ.get("MEMORIA_PROYECTOS_CONFIG"):
-        fuente = "MEMORIA_PROYECTOS_CONFIG (deprecated)"
-    else:
-        fuente = "default"
-    explicita = os.environ.get("RATIFACT_CONFIG") or os.environ.get("MEMORIA_PROYECTOS_CONFIG")
-    if explicita and Path(explicita).expanduser() != config:
-        acciones.append(f"the CONFIG variable points to {explicita}, which `ratifact upgrade` renamed; remove it from "
-                        "the client configuration")
+    fuente = "RATIFACT_CONFIG" if os.environ.get("RATIFACT_CONFIG") else "default"
+    aviso = _cfg.aviso_config_vieja()
+    if aviso:
+        acciones.append(aviso)
     return [f"Configuration: {config} (from {fuente})"]
 
 
 def _entorno(acciones: list[str]) -> list[str]:
     viejas = [f"MEMORIA_PROYECTOS_{s}" for s in SUFIJOS_ENTORNO if os.environ.get(f"MEMORIA_PROYECTOS_{s}")]
     for v in viejas:
-        acciones.append(f"{v} is deprecated (removed in 1.1): rename it to RATIFACT_{v.rsplit('_', 1)[1]}")
-    return [f"Deprecated variables: {', '.join(viejas)}" if viejas else "Deprecated variables: none"]
+        acciones.append(f"{v} is ignored since 1.1: rename it to RATIFACT_{v.rsplit('_', 1)[1]}")
+    return [f"Ignored variables: {', '.join(viejas)}" if viejas else "Ignored variables: none"]
 
 
 def _log(viejo: Path | None) -> list[str]:
-    log = Path(os.environ.get("RATIFACT_LOG") or os.environ.get("MEMORIA_PROYECTOS_LOG") or rutas.log_por_defecto())
+    log = Path(os.environ.get("RATIFACT_LOG") or rutas.log_por_defecto())
     viejo = viejo or rutas.log_viejo()
     lineas = [f"Usage log: {log} ({'exists' if log.is_file() else 'not created yet'})"]
     if viejo and viejo.is_file():
@@ -206,7 +200,7 @@ def informe(procesos: Callable[[], list[Proceso]] = procesos_servidor, paquete: 
               f"{build.build_de(paquete or build.PAQUETE)}", *_plataforma(), *_donde(paquete, acciones),
               *_fuente(paquete, acciones, recibo), *_vivos(paquete, lista, error), *_config(acciones)]
     try:
-        plan = planificar(procesos=lambda: [], log_viejo=log_viejo)
+        plan = planificar(config=_ruta_config(), procesos=lambda: [], log_viejo=log_viejo)
     except _cfg.ErrorMemoria as e:
         sugerencia = mensaje_sugerencia(sugerencias_config(_servidores_vivos(procesos), rutas.origen(paquete)))
         acciones.append(str(e) + (f" Hint: {sugerencia}." if sugerencia else ""))

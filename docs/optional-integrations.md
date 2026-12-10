@@ -110,5 +110,5 @@ task that touches security, is cross-cutting, or depends on diagnosing a cause t
 Reports detected integrations and how to disable one. Never asks interactively.
 
 ## Measurement
-- `analizar_uso.py`: code reads through leer_documento by project.
+- `ratifact report`: code reads through `read_document` by project.
 - Task results: one line "Integraciones usadas: codegraph (n consultas)" — self-reported; ratifact cannot see other MCPs.

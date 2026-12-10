@@ -1,7 +1,7 @@
 """T-009: arranque compacto (ADR-026) y vínculo tarea ↔ pendiente con `resuelve` (ADR-027).
 get_context lista los pendientes abiertos desde el catálogo, una línea cada uno; OPEN.md no cambia.
 create_task valida y guarda `resuelve`; update_task(..., "integrada" o "merged") recuerda los que siguen abiertos sin
-cerrar nada; analizar_uso.py reporta el tamaño del arranque y la higiene de pendientes referenciados."""
+cerrar nada; `ratifact report` reporta el tamaño del arranque y la higiene de pendientes referenciados."""
 import datetime as dt
 import json
 from pathlib import Path

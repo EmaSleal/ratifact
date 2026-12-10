@@ -21,7 +21,7 @@ def _escribir_adr(mem: Path, numero: int, estado: str = "proposed") -> Path:
 
 
 def _filas_log(entorno) -> list[dict]:
-    return [json.loads(l) for l in Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]).read_text().splitlines()]
+    return [json.loads(l) for l in Path(entorno["env"]["RATIFACT_LOG"]).read_text().splitlines()]
 
 
 # ───────────────────────── (a) decide_proposals: errores de validación ─────────────────────────

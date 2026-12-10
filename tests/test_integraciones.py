@@ -109,7 +109,7 @@ def test_engram_nunca_se_detecta(srv, proyecto, reg):
 # ───────────────────────── criterio 4: configuración ─────────────────────────
 
 def _config(entorno):
-    return json.loads(Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"]).read_text())
+    return json.loads(Path(entorno["env"]["RATIFACT_CONFIG"]).read_text())
 
 
 def test_actualizar_proyecto_apaga_y_reactiva_integraciones(srv, proyecto, entorno):
@@ -129,7 +129,7 @@ def test_actualizar_proyecto_apaga_y_reactiva_integraciones(srv, proyecto, entor
     ("codegraph", "name=auto|off"),
 ])
 def test_integraciones_invalidas_listan_las_validas_y_no_escriben(srv, proyecto, entorno, valor, esperado):
-    ruta = Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"])
+    ruta = Path(entorno["env"]["RATIFACT_CONFIG"])
     antes = ruta.read_text()
     salida = srv.update_project(name="demo", integrations=valor)
     assert salida.startswith("ERROR:") and esperado in salida, salida

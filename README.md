@@ -347,9 +347,11 @@ permissions `mcp__memoria-proyectos__<tool>` → `mcp__ratifact__<tool>` in `~/.
 the generated `CLAUDE.md`/`AGENTS.md` block (only that exact text, from v1 or from the previous release; a block edited by hand is listed, not touched). It lists what it cannot change: Claude Desktop
 keeps tool approvals per server name, so mark `propose_decision`, `add_pending`, `create_task`, `create_document`,
 `register_project`, `accept_decision` and `accept_decisions` as *requires approval* again. If the default
-configuration does not exist but a server still runs with `MEMORIA_PROYECTOS_CONFIG`, `doctor` and `upgrade` print
-the exact command (`RATIFACT_CONFIG=<path> ratifact upgrade`). The `MEMORIA_PROYECTOS_*` variables keep working with
-a deprecation notice until 1.1. Details: [docs/upgrade-v1.md](https://github.com/EmaSleal/ratifact/blob/main/docs/upgrade-v1.md).
+configuration (`~/.config/ratifact/projects.json`) does not exist but a server still runs with
+`MEMORIA_PROYECTOS_CONFIG`, `doctor` and `upgrade` print the exact command
+(`RATIFACT_CONFIG=<path> ratifact upgrade`). Only the `RATIFACT_*` environment variables are read; any leftover
+`MEMORIA_PROYECTOS_*` variable is ignored with a warning on stderr and flagged by `ratifact doctor`. Details:
+[docs/upgrade-v1.md](https://github.com/EmaSleal/ratifact/blob/main/docs/upgrade-v1.md).
 
 ## Development
 

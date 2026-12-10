@@ -1,4 +1,4 @@
-"""Estructura del paquete ratifact (ADR-020): servidor.py delgado, módulos acotados, sin importaciones circulares,
+"""Estructura del paquete ratifact (ADR-020): módulos acotados, sin importaciones circulares,
 rutas por defecto fuera del paquete y aislamiento del entorno entre pruebas."""
 import json
 import os
@@ -19,10 +19,6 @@ def _nombre_modulo(p: Path) -> str:
     return ".".join(partes[:-1] if partes[-1] == "__init__" else partes)
 
 
-def test_servidor_es_un_punto_de_entrada_delgado():
-    assert len((RAIZ_REPO / "servidor.py").read_text(encoding="utf-8").splitlines()) <= 60
-
-
 @pytest.mark.parametrize("modulo", MODULOS, ids=lambda p: str(p.relative_to(RAIZ_REPO)))
 def test_ningun_modulo_supera_300_lineas(modulo):
     assert len(modulo.read_text(encoding="utf-8").splitlines()) <= 300
@@ -37,9 +33,9 @@ def test_cada_modulo_se_importa_solo(nombre, entorno):
 
 
 def test_rutas_por_defecto_fuera_del_paquete(srv, monkeypatch, tmp_path):
-    """Sin MEMORIA_PROYECTOS_LOG, la telemetría va a $XDG_STATE_HOME/ratifact/uso.jsonl (T-012: nada depende de estar
+    """Sin RATIFACT_LOG, la telemetría va a $XDG_STATE_HOME/ratifact/uso.jsonl (T-012: nada depende de estar
     dentro del repositorio); run-task.md y skills/ se buscan en el repositorio de origen. No escribe nada."""
-    monkeypatch.delenv("MEMORIA_PROYECTOS_LOG")
+    monkeypatch.delenv("RATIFACT_LOG")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "estado"))
     srv = recargar_servidor()
     from ratifact import app, config
@@ -57,11 +53,11 @@ _BASES_VISTAS = []
 
 @pytest.mark.parametrize("nombre", ["uno", "dos"])
 def test_cada_prueba_registra_bajo_su_propia_base(srv, entorno, nombre):
-    """Dos pruebas seguidas con MEMORIA_PROYECTOS_BASE distintas: cada una registra solo bajo la suya."""
+    """Dos pruebas seguidas con RATIFACT_BASE distintas: cada una registra solo bajo la suya."""
     from ratifact import config
     base = entorno["base"].resolve()
     assert config.BASE_PROYECTOS == base
-    assert config.CONFIG == Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"])
+    assert config.CONFIG == Path(entorno["env"]["RATIFACT_CONFIG"])
     repo = crear_repo(entorno["base"] / nombre / "codigo")
     salida = srv.register_project(name=nombre, path=str(repo))
     assert not salida.startswith("ERROR"), salida

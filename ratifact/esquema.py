@@ -24,10 +24,7 @@ from ratifact.vocabulario import CARPETAS_V1
 
 VERSION_ESQUEMA = 2
 ARCHIVO_ESQUEMA = "schema.json"
-# Centinela (ADR-030): un servidor anterior a v2 solo lee esquema.json y, si falta, tomaría la memoria por v0 y la
-# reescribiría como v1. Por eso cada escritura de schema.json escribe también esquema.json con la misma versión (sin
-# otros campos): el servidor viejo lee "v2" y se niega. Se quita en 1.1, junto con el respaldo MEMORIA_PROYECTOS_*
-# (ADR-028).
+# Archivo de esquema v0/v1: solo se lee para detectar y migrar memorias antiguas (ya no se escribe desde 1.1, ADR-030).
 ARCHIVO_ESQUEMA_V1 = "esquema.json"
 IDIOMA_MIGRADAS = "es"    # content_language de las memorias existentes (ADR-028); las nuevas nacen en "en"
 IDIOMA_NUEVAS = "en"
@@ -70,11 +67,10 @@ def _idioma_contenido(mem: Path) -> str:
 
 
 def _escribir_esquema(mem: Path, idioma: str) -> list[Path]:
-    """schema.json con versión e idioma del contenido, y el centinela esquema.json con la misma versión (ADR-030)."""
-    nuevo, centinela = mem / ARCHIVO_ESQUEMA, mem / ARCHIVO_ESQUEMA_V1
+    """schema.json con versión e idioma del contenido (sin centinela esquema.json desde 1.1, ADR-030)."""
+    nuevo = mem / ARCHIVO_ESQUEMA
     _escribir_atomico(nuevo, json.dumps({"version": VERSION_ESQUEMA, "content_language": idioma}) + "\n")
-    _escribir_atomico(centinela, json.dumps({"version": VERSION_ESQUEMA}) + "\n")
-    return [nuevo, centinela]
+    return [nuevo]
 
 
 def _inicializada(mem: Path) -> bool:
