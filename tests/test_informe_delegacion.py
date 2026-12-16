@@ -38,13 +38,27 @@ def _tres_builds(srv, mem):
 
 
 def test_desglose_por_build_ordenado_por_at(srv, proyecto):
-    lineas = _tres_builds(srv, proyecto["mem"])
+    mem = proyecto["mem"]
+    # build ...zzz is older (06:00) than ...aaa (09:00), although it sorts after it alphabetically
+    _tarea_con(srv, mem, "T-001", f"{BASE} · build=1.0.0+aaaaaaa · at={HOY}T09:00-06:00 · client=claude-code/2",
+               "Workers: write/sonnet×1, verify/sonnet×1, rework: write×1, skipped: explore — note: explored")
+    _tarea_con(srv, mem, "T-002", f"{BASE} · build=1.0.0+aaaaaaa · at={HOY}T09:30-06:00 · client=claude-code/2",
+               "Workers: explore/haiku×1, write/sonnet×1, verify/sonnet×1")
+    _tarea_con(srv, mem, "T-003", f"{BASE} · build=1.0.0+zzzzzzz · at={HOY}T06:00-06:00 · client=claude-code/1",
+               "Workers: write/sonnet×1, verify/sonnet×1")
+    _tarea_con(srv, mem, "T-004", f"{BASE} · at={HOY}T05:00-06:00 · client=claude-code/1",
+               "Workers: none — reason: tiny")
+    _tarea_con(srv, mem, "T-005", f"{BASE} · at={HOY}T04:00-06:00 · client=codex/1",
+               "Workers: none — reason: tiny")
+    from ratifact.informe_delegacion import indicador_delegacion
+    lineas = indicador_delegacion(DESDE(), "demo")
     por_build = [l for l in lineas if l.startswith(("    per build ", "    without build"))]
     assert por_build == [
-        "    per build 1.0.0+zzzzzzz: 1 task · 1 delegated · rework —",
+        "    per build 1.0.0+zzzzzzz: 1 task · 1 delegated · rework 0 %",
         "    per build 1.0.0+aaaaaaa: 2 tasks · 2 delegated · rework 50 %",
         "    without build: 1 task · 0 delegated · rework —",
     ], por_build
+    assert "    models not applied: 1 task · 0 delegated · rework —" in lineas, lineas
 
 
 def test_omisiones_de_explore_y_grupo_no_delegado(srv, proyecto):

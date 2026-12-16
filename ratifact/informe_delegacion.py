@@ -47,24 +47,34 @@ def _lineas_por_build(builds: dict[str, dict]) -> list[str]:
             f"{_porcentaje(b['rework'], b['con_cliente'])}" for nombre, b in sorted(builds.items(), key=orden)]
 
 
+def _sumar_grupo(grupo: dict, delegada: bool, medible: bool, rework: bool, at: dt.datetime | None = None) -> None:
+    grupo["tareas"] += 1
+    if at and (grupo["at"] is None or _instante(at) < grupo["at"]):
+        grupo["at"] = _instante(at)
+    if delegada:
+        grupo["delegadas"] += 1
+        if medible:
+            grupo["con_cliente"] += 1
+            grupo["rework"] += rework
+
+
 def _proyecto(nombre: str, mem, desde: dt.datetime) -> list[str]:
-    from ratifact.delegacion import at_de_routing, build_de_routing, cliente_de_routing, politica_de_routing
-    from ratifact.delegacion import ultimo_workers_valido
+    from ratifact.delegacion import (at_de_routing, build_de_routing, cliente_de_routing, politica_de_routing,
+                                     routing_aplica_modelos, ultimo_workers_valido)
     tareas = _tareas_del_periodo(mem, desde)
     if not tareas:
         return []
     con = [(m, c, a) for m, c, a in tareas if m.get("routing")]
     transiciones = _transiciones(mem) if con else {}
-    requeridas = cumplen = escaladas = 0
+    requeridas = cumplen = escaladas = delegadas = medibles = con_rework = sin_explore = 0
     grupos = {"delegated": ([], []), "not delegated": ([], [])}
-    delegadas = medibles = con_rework = sin_explore = 0
     reenvios: dict[str, int] = {}
-    clientes: dict[str, dict] = {}       # tasks, required, compliant, measurable (delegated with client=), with rework
-    builds: dict[str, dict] = {}         # tasks, delegated, with_client (delegated with `client=`), rework, earliest at
+    clientes: dict[str, dict] = {}
+    builds: dict[str, dict] = {}
+    sin_modelos = dict(tareas=0, delegadas=0, con_cliente=0, rework=0, at=None)
     for meta, cuerpo, archivo in con:
         routing = meta["routing"]
-        resultado = cuerpo.split("\n## Result", 1)[-1]
-        trabajadores = valida = ultimo_workers_valido(resultado)      # one read per task
+        trabajadores = valida = ultimo_workers_valido(cuerpo.split("\n## Result", 1)[-1])
         delegada = bool(trabajadores and trabajadores.total)
         requerida = politica_de_routing(routing) == "required"
         cumplen += requerida and delegada
@@ -72,30 +82,28 @@ def _proyecto(nombre: str, mem, desde: dt.datetime) -> list[str]:
         escaladas += bool(trabajadores and trabajadores.escalados)
         cliente = clientes.setdefault(cliente_de_routing(routing),
                                       dict(tareas=0, requeridas=0, cumplen=0, medibles=0, rework=0))
-        at = at_de_routing(routing)
-        build = builds.setdefault(build_de_routing(routing) or SIN_BUILD,
-                                  dict(tareas=0, delegadas=0, con_cliente=0, rework=0, at=None))
-        if at and (build["at"] is None or _instante(at) < build["at"]):
-            build["at"] = _instante(at)
         cliente["tareas"] += 1
-        build["tareas"] += 1
         if requerida:
             cliente["requeridas"] += 1
             cliente["cumplen"] += delegada
+        medible = bool(delegada and re.search(r"(?:^|\s)client=", routing))
+        rework = bool(medible and valida.reenvios)
         if delegada:
             delegadas += 1
-            build["delegadas"] += 1
             sin_explore += "explore" in valida.omitidos
-            if re.search(r"(?:^|\s)client=", routing):       # without it the rework was not recorded yet
+            if medible:
                 medibles += 1
                 cliente["medibles"] += 1
-                build["con_cliente"] += 1
-                rework = bool(valida.reenvios)
                 con_rework += rework
                 cliente["rework"] += rework
-                build["rework"] += rework
             for rol, n in valida.reenvios.items():
                 reenvios[rol] = reenvios.get(rol, 0) + n
+        if routing_aplica_modelos(routing):
+            build = builds.setdefault(build_de_routing(routing) or SIN_BUILD,
+                                      dict(tareas=0, delegadas=0, con_cliente=0, rework=0, at=None))
+            _sumar_grupo(build, delegada, medible, rework, at_de_routing(routing))
+        else:
+            _sumar_grupo(sin_modelos, delegada, medible, rework)
         revisiones, horas = grupos["delegated" if delegada else "not delegated"]
         revisiones.append(len(re.findall(r"^### (?:Review|Revisión) \d+ · ", cuerpo, re.M)))
         duracion = _duracion(transiciones.get(_normalizar_id(meta.get("id") or re.match(r"T-\d+", archivo.name).group(0)), []))
@@ -110,11 +118,14 @@ def _proyecto(nombre: str, mem, desde: dt.datetime) -> list[str]:
         if grupo == "not delegated" and revisiones:
             lineas.append("    not delegated: rework not measured (no verifier)")
     total = ", ".join(f"{r}×{n}" for r, n in reenvios.items()) or "0"
-    rework = (f"with rework {con_rework} of {medibles} measurable delegated · rate {_porcentaje(con_rework, medibles)}"
-              if medibles else "—")
-    lineas.append(f"    rework{'' if rework == '—' else ':'} {rework} · resends {total} · escalations {escaladas}")
+    rework_txt = (f"with rework {con_rework} of {medibles} measurable delegated · rate {_porcentaje(con_rework, medibles)}"
+                  if medibles else "—")
+    lineas.append(f"    rework{'' if rework_txt == '—' else ':'} {rework_txt} · resends {total} · escalations {escaladas}")
     lineas.append(f"    explore skipped {sin_explore} of {delegadas} delegated")
     lineas += _lineas_por_build(builds)
+    if sin_modelos["tareas"]:
+        lineas.append(f"    models not applied: {contar(sin_modelos['tareas'], 'task')} · {sin_modelos['delegadas']} "
+                      f"delegated · rework {_porcentaje(sin_modelos['rework'], sin_modelos['con_cliente'])}")
     for nombre_cliente, c in sorted(clientes.items()):
         lineas.append(f"    per client {nombre_cliente}: {contar(c['tareas'], 'task')} · compliance "
                       f"{_porcentaje(c['cumplen'], c['requeridas'])} · rework "

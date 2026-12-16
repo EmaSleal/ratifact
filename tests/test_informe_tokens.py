@@ -10,6 +10,7 @@ import pytest
 
 from test_delegacion import _settings, _tarea
 from test_informe_delegacion import _salida_report
+from test_workers_adr041 import cliente
 
 UTC = dt.timezone.utc
 T0 = (dt.datetime.now(UTC) - dt.timedelta(days=2)).replace(microsecond=0)
@@ -38,7 +39,8 @@ def _ejecutar(srv, monkeypatch, id_: str, ini: float, fin: float, resultado: str
     if crear:
         srv.create_task(project="demo", title=f"Algo {id_}", goal="o", acceptance_criteria="c", delegation=delegation)
     monkeypatch.setenv("GIT_COMMITTER_DATE", _en(ini).isoformat())
-    assert srv.update_task(project="demo", id=id_, status="in_progress").startswith(f"{id_} → in_progress")
+    with cliente("claude-code", "2.1.0"):
+        assert srv.update_task(project="demo", id=id_, status="in_progress").startswith(f"{id_} → in_progress")
     monkeypatch.setenv("GIT_COMMITTER_DATE", _en(fin).isoformat())
     assert not srv.update_task(project="demo", id=id_, status="in_review", result=resultado).startswith("ERROR")
 
@@ -227,7 +229,8 @@ def test_dos_ejecuciones_suman_ambas_ventanas(srv, proyecto, entorno, claude, mo
 def test_ventana_sin_in_review_termina_ahora(srv, proyecto, entorno, claude, monkeypatch, capsys):
     srv.create_task(project="demo", title="Algo T-001", goal="o", acceptance_criteria="c")
     monkeypatch.setenv("GIT_COMMITTER_DATE", _en(10).isoformat())
-    srv.update_task(project="demo", id="T-001", status="in_progress")
+    with cliente("claude-code", "2.1.0"):
+        srv.update_task(project="demo", id="T-001", status="in_progress")
     rama, cwd = _rama(proyecto, "T-001"), proyecto["repo"]
     _escribir(claude / "s.jsonl", [_a(10, cwd, rama), _l(500, cwd, rama, sal=3)])
     _activar(entorno)

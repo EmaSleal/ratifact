@@ -37,9 +37,9 @@ def _guia_update_task(proyecto: str, entrada: dict, meta: dict, nuevo: str, resu
         return _recordatorio_resuelve(proyecto, meta.get("resolves", ""))
     avisos: list[str] = []
     if nuevo == "in_review":   # also re-evaluated on a Workers-line-only correction
-        politica = (_delegacion.politica_de_routing(meta.get("routing", ""))
-                    or _delegacion.efectiva(entrada, meta)[0])
-        av = _delegacion.aviso_in_review(politica, resultado)
+        routing = meta.get("routing", "")
+        politica = _delegacion.politica_de_routing(routing) or _delegacion.efectiva(entrada, meta)[0]
+        av = _delegacion.aviso_in_review(politica, resultado, routing)
         if av:
             avisos.append(av)
     if nuevo == "in_review" and not correccion:
