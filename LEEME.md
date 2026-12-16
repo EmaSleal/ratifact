@@ -16,6 +16,10 @@ Variables de entorno: `RATIFACT_CONFIG` (projects.json), `RATIFACT_LOG` (telemet
 proyectos) y `RATIFACT_CLAUDE_CODE_TEMP` (carpeta temporal de Claude Code que revisa `ratifact doctor`; sin ella se resuelve en orden: `CLAUDE_CODE_TMPDIR` no vacía → `<valor>/claude-<uid>`; en Linux, `TMPDIR` no vacía → `<valor>/claude-<uid>`; si no, `/tmp/claude-<uid>`; doctor muestra la carpeta y la regla usada, y la ubicación sigue la documentación de Claude Code para macOS y Linux, Windows no está cubierto). Son las únicas variables que lee el servidor: cualquier `MEMORIA_PROYECTOS_*` residual se ignora con un aviso en stderr y la reporta `ratifact doctor`. Sin `RATIFACT_CONFIG`, la configuración es siempre `~/.config/ratifact/projects.json`.
 
 ## 0. Comando `ratifact` (instalación fija)
+
+Plataformas soportadas: Linux y macOS. Windows nativo todavía no está soportado: `ratifact` se detiene con un mensaje que lo
+indica (`--help` y `--version` siguen funcionando).
+
 El repositorio es un paquete instalable (`pyproject.toml`, MIT). `uv tool install ratifact` (desde PyPI) o
 `uv tool install ~/Projects/.memoria-proyectos` (desde la copia local) instala una copia fija (no editable) y deja el
 ejecutable `~/.local/bin/ratifact`; después de cada integración en main: `uv tool install --reinstall

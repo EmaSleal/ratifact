@@ -41,8 +41,20 @@ def _parser() -> argparse.ArgumentParser:
     return ap
 
 
+_MENSAJE_WINDOWS = ("ratifact: native Windows is not supported yet; ratifact works on Linux and macOS "
+                    "(see the Supported platforms section of the README).")
+
+
+def _plataforma_no_soportada() -> str | None:
+    """Message for native Windows, else None. It runs before any module that imports `fcntl` is loaded."""
+    return _MENSAJE_WINDOWS if sys.platform == "win32" else None
+
+
 def main(argv: list[str] | None = None) -> None:
-    a = _parser().parse_args(argv)
+    a = _parser().parse_args(argv)     # `--help` and `--version` exit here, so they keep working everywhere
+    if (mensaje := _plataforma_no_soportada()):
+        print(mensaje, file=sys.stderr)
+        sys.exit(1)
     if a.comando == "serve":
         import atexit
         from ratifact import build, procesos
