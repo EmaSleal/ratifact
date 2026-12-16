@@ -11,6 +11,7 @@ ESCALADO = re.compile(r"^escalated:\s*(explore|write|verify)$")
 NINGUNO = re.compile(r"^none\s*[—–-]+\s*reason:\s*(\S.*)$")
 LINEA = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*)?Workers:(?:\*\*)?\s*(.*)$")
 OMITIDO = re.compile(r"^skipped:\s*(\S+)$")
+OMITIBLES = ("explore", "backup-verify")
 REENVIO = re.compile(r"^rework:\s*(explore|write|verify)×(\d+)$")
 REENVIO_SEGUIDO = re.compile(r"^(explore|write|verify)×(\d+)$")
 # ADR-042: el guion ASCII (`-`, `--`) separa la nota solo si lo sigue `note:`; ` — ` y ` – ` siempre.
@@ -26,7 +27,7 @@ class Trabajadores:
     motivo: str = ""
     reenvios: dict[str, int] = field(default_factory=dict)
     nota: str = ""
-    omitidos: list[str] = field(default_factory=list)   # roles omitidos con `skipped: explore` (ADR-046)
+    omitidos: list[str] = field(default_factory=list)   # items omitidos con `skipped: explore|backup-verify` (ADR-046, ADR-067)
 
     @property
     def total(self) -> int:
@@ -75,9 +76,9 @@ def parsear_workers(linea: str) -> Trabajadores:
             en_lista = True
         elif OMITIDO.match(item):
             rol = OMITIDO.match(item).group(1)
-            if rol != "explore":
-                raise ValueError(f"`skipped: {rol}` is not allowed: only explore can be skipped (write and verify "
-                                 "always run)")
+            if rol not in OMITIBLES:
+                raise ValueError(f"`skipped: {rol}` is not allowed: only explore or backup-verify can be skipped "
+                                 "(write and verify always run)")
             salida.omitidos.append(rol)
             en_lista = False
         elif escalado:
@@ -90,10 +91,12 @@ def parsear_workers(linea: str) -> Trabajadores:
         if rol not in {x for x, _, _ in salida.roles}:
             raise ValueError(f"`rework: {rol}` but no {rol} worker is listed")
     if salida.omitidos:
-        if any(r == "explore" for r, _, _ in salida.roles):
+        if "explore" in salida.omitidos and any(r == "explore" for r, _, _ in salida.roles):
             raise ValueError("`skipped: explore` and an explore worker in the same line contradict each other")
         if not salida.nota:
-            raise ValueError("`skipped: explore` needs the reason in the note: `… , skipped: explore — note: <why>`")
+            etiqueta = ", ".join(f"`skipped: {o}`" for o in salida.omitidos)
+            ejemplo = ", ".join(f"skipped: {o}" for o in salida.omitidos)
+            raise ValueError(f"{etiqueta} needs the reason in the note: `… , {ejemplo} — note: <why>`")
     if not salida.roles:
         raise ValueError("no worker listed (use `Workers: none — reason: <why>` if none ran)")
     return salida
@@ -178,23 +181,34 @@ def aviso_structure(resultado: str) -> str:
             "see the Verify section of /run-task). The status was changed anyway.")
 
 
-def aviso_in_review(politica: str, resultado: str) -> str:
-    """Validación blanda de update_task(..., "in_review") (ADR-036 §5): aviso si la política era required y falta una
-    línea Workers válida. Nunca rechaza la transición."""
+def aviso_in_review(politica: str, resultado: str, routing: str = "") -> str:
+    """Validación blanda de update_task(..., "in_review") (ADR-036 §5, ADR-067): aviso si la política era required y
+    falta una línea Workers válida, falta explore/skipped: explore, o se declaró `skipped: backup-verify` en un cliente
+    que sí aplica modelos por rol. Nunca rechaza la transición."""
     if politica != "required":
         return ""
     trabajadores, falta = workers_del_resultado(resultado)
     if trabajadores is not None:
-        if (not trabajadores.roles or trabajadores.omitidos
-                or any(r == "explore" for r, _, _ in trabajadores.roles)):   # `none` (sin trabajadores) no avisa
+        if not trabajadores.roles:   # `none` (sin trabajadores) no avisa
             return ""
-        linea = [l for l in resultado.splitlines() if LINEA.match(l)][-1]
-        return ("⚠ Delegation was required and this `Workers:` line has no explore worker and no `skipped: explore`. "
+        avisos: list[str] = []
+        if "explore" not in trabajadores.omitidos and not any(r == "explore" for r, _, _ in trabajadores.roles):
+            linea = [l for l in resultado.splitlines() if LINEA.match(l)][-1]
+            avisos.append(
+                "⚠ Delegation was required and this `Workers:` line has no explore worker and no `skipped: explore`. "
                 "The status was changed anyway. If the main session had already explored the task's files in this "
                 "session, send the corrected line (replace <why> with the reason; copy it as is):\n"
                 + proponer_omision(linea) + "\nSend only that line with "
                 'update_task(project, id, "in_review", result=<that line>): it replaces the `Workers:` line of the '
                 "latest result block, no new block is created. Otherwise explore runs in an explore worker.")
+        if "backup-verify" in trabajadores.omitidos and routing:
+            from ratifact.delegacion import routing_aplica_modelos
+            if routing_aplica_modelos(routing):
+                avisos.append(
+                    "⚠ `skipped: backup-verify` is only for clients that cannot choose a model per role: this client "
+                    "supports per-role models and can verify on another model other than the writer's. The status was "
+                    "changed anyway.")
+        return "\n".join(avisos)
     base = f"⚠ Delegation was required for this task, but {falta}. The status was changed anyway; "
     lineas = [l for l in (resultado or "").splitlines() if LINEA.match(l)]
     propuesta = proponer_workers(lineas[-1]) if lineas else None

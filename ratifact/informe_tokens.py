@@ -72,32 +72,37 @@ def _aviso(t: Tarea) -> str:
     return f" ⚠ long window ({horas} h): may include other work of the same session"
 
 
-def _tareas_proyecto(nombre: str, p: dict, desde: dt.datetime, ahora: dt.datetime) -> tuple[list[Tarea], list[Tarea]]:
-    """(tasks of the period, those of them with `routing:`), with their windows."""
-    from ratifact.delegacion import politica_de_routing, ultimo_workers_valido
+def _tareas_proyecto(nombre: str, p: dict, desde: dt.datetime, ahora: dt.datetime) -> tuple[list[Tarea], list[Tarea], int]:
+    """(tasks of the period eligible for transcript attribution, those of them with applied-model `routing:`,
+    count of tasks with `routing:` whose models were not applied)."""
+    from ratifact.delegacion import politica_de_routing, routing_aplica_modelos, ultimo_workers_valido
     from ratifact.informe_delegacion import _tareas_del_periodo
     ruta = _valor(p, "ruta")
     if not ruta:
-        return [], []
+        return [], [], 0
     raiz = Path(ruta).expanduser()
     mem = _memoria(nombre, p)
     periodo = _tareas_del_periodo(mem, desde)
     transiciones = _transiciones(mem) if periodo else {}
-    todas, con = [], []
+    todas, con, sin_modelos = [], [], 0
     for meta, cuerpo, archivo in periodo:
         crudo = meta.get("id") or (re.match(r"T-\d+", archivo.name) or [None])[0]
         if not crudo:
+            continue
+        routing = meta.get("routing", "")
+        if routing and not routing_aplica_modelos(routing):
+            sin_modelos += 1
             continue
         id_ = _normalizar_id(crudo)
         raices = list({os.path.normpath(raiz.resolve()), os.path.normpath(os.path.abspath(raiz))})   # project root, also with `repo`
         trabajadores = ultimo_workers_valido(cuerpo.split("\n## Result", 1)[-1])
         t = Tarea(id_, str(meta.get("branch") or ""), raices, _ventanas(transiciones.get(id_, []), ahora),
-                  politica_de_routing(meta.get("routing", "")) or "unknown",
+                  politica_de_routing(routing) or "unknown",
                   None if trabajadores is None else bool(trabajadores.total))
         todas.append(t)
-        if meta.get("routing"):
+        if routing:
             con.append(t)
-    return todas, con
+    return todas, con, sin_modelos
 
 
 def seccion(desde: dt.datetime, proyecto: str | None) -> list[str]:
@@ -116,12 +121,13 @@ def seccion(desde: dt.datetime, proyecto: str | None) -> list[str]:
     for nombre, p in proyectos.items():
         if proyecto and nombre != proyecto or not isinstance(p, dict):
             continue
-        todas, con = _tareas_proyecto(nombre, p, desde, ahora)
-        if not con:
+        todas, con, sin_modelos = _tareas_proyecto(nombre, p, desde, ahora)
+        if not con and not sin_modelos:
             continue
-        if sesiones is None:
-            sesiones = cargar_sesiones(base, desde)
-        atribuir(sesiones, todas)
+        if con:
+            if sesiones is None:
+                sesiones = cargar_sesiones(base, desde)
+            atribuir(sesiones, todas)
         lineas.append(f"  {nombre}:")
         for t in con:
             if t.ambigua:
@@ -133,7 +139,10 @@ def seccion(desde: dt.datetime, proyecto: str | None) -> list[str]:
                 continue
             lineas += [f"    {t.id} · delegation={t.politica}{_aviso(t)}", f"      main session: {_desglose(t, False)}",
                        f"      workers: {contar(len(t.agentes), 'worker')} — {_desglose(t, True)}"]
-        sin_ambiguas = [t for t in con if not t.ambigua]
-        lineas += _resumen([t for t in sin_ambiguas if t.delegada is True], "delegated")
-        lineas += _resumen([t for t in sin_ambiguas if t.delegada is False], "not delegated")
+        if con:
+            sin_ambiguas = [t for t in con if not t.ambigua]
+            lineas += _resumen([t for t in sin_ambiguas if t.delegada is True], "delegated")
+            lineas += _resumen([t for t in sin_ambiguas if t.delegada is False], "not delegated")
+        if sin_modelos:
+            lineas.append(f"    models not applied: {contar(sin_modelos, 'task')} (excluded from per-model token usage)")
     return (lineas or ["  no tasks in the period"]) + [NOTA]

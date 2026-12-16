@@ -138,11 +138,15 @@ configuración la respuesta no cambia. Un `settings.json` inválido no rompe nin
 aviso en ese bloque) y `ratifact doctor` lo reporta sin modificarlo; doctor muestra además los modelos efectivos de
 cada proyecto (o `models: session default`).
 
-Los modelos de `settings.json` son un único valor para todos los clientes. En un cliente que no ofrece esos modelos
-(por ejemplo Codex, cuando son alias de otro cliente), los roles corren en el modelo de la sesión. Una tarea guarda dos
-cosas distintas: su campo `routing` guarda lo pedido y la línea Workers guarda lo que realmente se usó. Cuando todos
-los roles corren en el mismo modelo no hay verificación en un modelo distinto, así que no se cumple la verificación de
-respaldo en otro modelo; en Codex ese fue el caso observado. ratifact no avisa de esto en tiempo de ejecución.
+La configuración de modelos por cliente no existe aún: los modelos de `settings.json` son un único valor para todos los
+clientes. ratifact mantiene una sola tabla en código con los clientes que aplican modelos por rol (hoy solo Claude
+Code). En un cliente de esa tabla, `routing` graba los modelos efectivos por rol (`explore=…,write=…,verify=…`); en
+cualquier otro cliente (Codex, Antigravity, Pi, Claude Desktop o `unknown`), los roles corren en el modelo de la sesión,
+`routing` graba `models=client-default` en lugar de afirmar modelos no aplicados y la línea Workers registra lo que
+realmente corrió. Como en esos clientes todos los roles comparten el modelo de la sesión, la verificación de respaldo
+en otro modelo no está disponible y se declara en Workers con `skipped: backup-verify — note: <motivo>` (nota
+obligatoria; en un cliente de la tabla, usar `skipped: backup-verify` genera un aviso porque ese cliente sí puede
+verificar en otro modelo). Las tareas ya registradas nunca se reescriben.
 
 No cubre renombrar un proyecto ni mover la ubicación de su memoria (`.ratifact/<nombre>` o la clave `"memoria"`):
 para eso edite `projects.json` a mano y mueva la carpeta con `git mv`/`mv` según corresponda.
@@ -176,7 +180,9 @@ reporta). Con la función apagada, `report` no abre ningún archivo de transcrip
   sesión); se muestra y cuenta. Solo entran en
   los promedios las tareas con una línea `Workers` válida en su resultado; una tarea sin ella (por ejemplo, en curso)
   se muestra con sus cifras pero no cuenta en ningún grupo.
-  Una tarea sin datos (otro cliente, o transcripciones ya borradas) muestra `no data`; una tarea `ambiguous` queda fuera de los resúmenes.
+  Una tarea sin datos (transcripciones ya borradas) muestra `no data`; una tarea `ambiguous` queda fuera de los resúmenes.
+  Las tareas con `models=client-default` (y las anteriores cuyo `client=` queda fuera de la tabla de modelos por rol) se
+  agrupan aparte como `models not applied` y se excluyen del consumo de tokens por modelo.
 - Solo cubre Claude Code; Claude Code borra las transcripciones pasado su período de retención, así que las tareas
   viejas pierden sus datos. El desglose es por modelo, no por rol.
 
@@ -201,7 +207,7 @@ transversal o depende de diagnosticar una causa que la especificación aún no c
   `Workers: explore/haiku×1, write/sonnet×2, verify/sonnet×1` (más `escalated: write` si corresponde) o
   `Workers: none — reason: <motivo>`. Con `required`, `update_task(..., "in_review")` sin una línea Workers válida
   cambia el estado igual pero responde con un aviso.
-- Formato ampliado: `Workers: <rol>/<modelo>×<n>, …[, rework: <rol>×<n>, …][, escalated: <rol>][, skipped: explore][ — note: <texto libre>]`.
+- Formato ampliado: `Workers: <rol>/<modelo>×<n>, …[, rework: <rol>×<n>, …][, escalated: <rol>][, skipped: explore][, skipped: backup-verify][ — note: <texto libre>]`.
   `<rol>/<modelo>×<n>` cuenta solo los encargos iniciales, incluso con varios trabajadores del mismo rol en paralelo (dos
   escritores en paralelo son `Workers: write/sonnet×2`); `rework: <rol>×<n>` cuenta los reenvíos de ese rol causados por
   un defecto que encontró el verificador o la revisión del diff del orquestador (el rol debe figurar entre los
@@ -216,16 +222,22 @@ transversal o depende de diagnosticar una causa que la especificación aún no c
   junto a un trabajador explore, la línea es inválida; write y verify nunca pueden omitirse). Si el modelo de verify no
   está disponible (límite de uso o error de la API), la verificación se relanza en un trabajador verify nuevo con otro
   modelo disponible que no sea el del escritor, indicado en `Workers:` con su rol/modelo y el motivo en la nota; nunca se
-  omite. Con `required`, una línea válida sin trabajador explore ni `skipped: explore` recibe un aviso blando en
-  `in_review`.
+  omite. En clientes fuera de la tabla de modelos por rol (`models=client-default`), la verificación corre igual en el
+  modelo de la sesión y la verificación de respaldo no disponible se declara con `skipped: backup-verify — note: <motivo>`
+  (nota obligatoria; en un cliente de la tabla, `skipped: backup-verify` genera un aviso blando en `in_review`). Con
+  `required`, una línea válida sin trabajador explore ni `skipped: explore` recibe un aviso blando en `in_review`.
   Las líneas del formato anterior (sin `rework:` ni nota) siguen siendo válidas.
 - Corrección sin duplicar: si el aviso dice que la línea es inválida, propone una corregida cuando puede derivarla;
   enviar solo esa línea con `update_task(..., "in_review")` reemplaza la línea `Workers:` del último bloque de
   resultado (o la agrega ahí) en lugar de crear un bloque nuevo.
 - Auditoría: al pasar a in_progress se graba en el frontmatter `routing: explore=<m>,write=<m>,verify=<m> ·
-  delegation=<política> · build=<build> · at=<hora ISO 8601, a minutos>` (`session` si el rol no tiene modelo; se
-  sobrescribe en cada reejecución; `build=` y `at=` solo en las tareas nuevas: las tareas anteriores conservan la forma corta
-  y se siguen leyendo). `ratifact report` toma el período de `at=` cuando existe (si no, de `updated`). `ratifact report`
+  delegation=<política> · build=<build> · at=<hora ISO 8601, a minutos>` en clientes que aplican modelos por rol
+  (`session` si el rol no tiene modelo; se sobrescribe en cada reejecución; `build=` y `at=` solo en las tareas nuevas:
+  las tareas anteriores conservan la forma corta y se siguen leyendo), o `routing: models=client-default ·
+  delegation=<política> · build=<build> · at=<hora>` en cualquier otro cliente (incluido `unknown`). `ratifact report`
+  agrupa aparte como `models not applied` las tareas con `models=client-default` y las anteriores cuyo `client=` no está
+  en la tabla, excluyéndolas de las comparaciones por build y por modelo sin reescribir tareas existentes. `ratifact
+  report` toma el período de `at=` cuando existe (si no, de `updated`). `ratifact report`
   mide el cumplimiento por proyecto (tareas required con trabajadores reales, escalamientos) y compara tareas
   delegadas y no delegadas en revisiones y en duración in_progress → in_review; las tareas sin `routing:` se cuentan
   aparte. El routing también termina con `· client=<nombre>/<versión>`, tomado del `clientInfo` MCP de la
@@ -492,8 +504,10 @@ Un proyecto cuyas pruebas usan Docker o Testcontainers necesita además acceso a
 a control total sobre el daemon de Docker. Esa combinación con el sandbox activo no ha sido comprobada por el
 proyecto.
 
-**Modelos por rol.** Los modelos de `settings.json` son un único valor para todos los clientes, y un cliente que no
-los ofrece corre los roles en el modelo de la sesión (vea "Modelos por rol" en la sección 4).
+**Modelos por rol.** La configuración de modelos por cliente no existe aún: los modelos de `settings.json` son un único
+valor para todos los clientes y Codex corre los roles en el modelo de la sesión. `update_task(..., "in_progress")` graba
+`models=client-default` en `routing:` y la verificación de respaldo en otro modelo se declara no disponible en `Workers:`
+con `skipped: backup-verify — note: <motivo>` (vea "Modelos por rol" en la sección 4).
 
 ## 15. Idempotencia de creación
 

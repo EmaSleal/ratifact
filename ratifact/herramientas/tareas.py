@@ -179,9 +179,9 @@ def update_task(project: str, id: str, status: str, result: str = "", commit: st
     that moment; it is conditional: follow it only if you have those tools. It is not written into the task.
     It also brings a "Model routing" block when the user configured models per role (explore, write, verify), and
     the "Delegation" block of the effective policy (task > project > global, default required): with
-    required it is an instruction, with suggested a suggestion, with off there is none. The effective models and
-    policy are recorded in the task's frontmatter as `routing:` (overwritten on re-runs), together with the server
-    build and the time of the transition.
+    required it is an instruction, with suggested a suggestion, with off there is none. The task's frontmatter records
+    `routing:` (overwritten on re-runs) with effective models (or `models=client-default` for clients that do not apply
+    per-role models), policy, server build, transition time and MCP client (`client=`).
     If this server process is older than the installation on disk, 'in_progress' is refused without changing
     anything (restart the client and repeat it); every other status works and carries a warning.
     With 'in_review' or 'failed', if `result` contains a temporary path (/tmp/, /var/tmp/, /private/tmp/ or a
@@ -189,7 +189,7 @@ def update_task(project: str, id: str, status: str, result: str = "", commit: st
     With 'in_review', if the policy was required and `result` has no valid `Workers:` line, the response carries a
     warning with a proposed corrected line when it can derive one (the status changes anyway). If the task is already
     in review and `result` is only a valid `Workers:` line, it replaces that line in the latest result block instead of
-    adding a block. The routing also records the MCP client (`client=`).
+    adding a block.
     With 'in_review', the response warns if `result` has no `Structure:` line (the status changes anyway).
     With 'in_review', if `size_baseline` is configured on the project (or the task's repo), ratifact compares that
     file via git between the main branch (`main_branch`, or main/master) and `commit` (or the task branch) without

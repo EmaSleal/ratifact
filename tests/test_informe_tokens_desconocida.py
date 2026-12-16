@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from test_informe_tokens import (NADA, _a, _activar, _en, _ejecutar, _escribir, _l, _rama, _seccion, claude)  # noqa: F401
+from test_workers_adr041 import cliente
 
 
 def test_tarea_sin_workers_valido_no_entra_en_promedios(srv, proyecto, entorno, claude, monkeypatch, capsys):
@@ -9,7 +10,8 @@ def test_tarea_sin_workers_valido_no_entra_en_promedios(srv, proyecto, entorno, 
     _ejecutar(srv, monkeypatch, "T-002", 30, 40, resultado=NADA)
     srv.create_task(project="demo", title="En curso", goal="o", acceptance_criteria="c")
     monkeypatch.setenv("GIT_COMMITTER_DATE", _en(50).isoformat())
-    assert srv.update_task(project="demo", id="T-003", status="in_progress").startswith("T-003 → in_progress")
+    with cliente("claude-code", "2.1.0"):
+        assert srv.update_task(project="demo", id="T-003", status="in_progress").startswith("T-003 → in_progress")
     cwd = proyecto["repo"]
     for n, (id_, minu, sal) in enumerate((("T-001", 15, 10), ("T-002", 35, 20), ("T-003", 55, 9999))):
         _escribir(claude / f"s{n}.jsonl", [_a(minu - 5, cwd), _l(minu, cwd, _rama(proyecto, id_), mid=f"a{n}", sal=sal)])
