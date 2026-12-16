@@ -1,4 +1,4 @@
-"""T-011 (v1 paso 2): amend_task (ADR-021), read_task (ADR-031), variables RATIFACT_* con respaldo, telemetría y
+"""T-011 (v1 paso 2): amend_task (ADR-021), el resumen de tarea (ADR-031), variables RATIFACT_* con respaldo, telemetría y
 analizar_uso con nombres ingleses, modos de update_document y textos en inglés."""
 import datetime as dt
 import json
@@ -99,7 +99,7 @@ def test_amend_de_tarea_vieja_sin_how_to_verify(srv, proyecto):
     assert texto.index("## Amendments") < texto.index("## Result")
 
 
-# ───────────────────────── read_task (ADR-031) ─────────────────────────
+# ───────────────────────── resumen de tarea (ADR-031) ─────────────────────────
 
 SPEC = """# T-025 — Bloqueo fiscal
 
@@ -164,9 +164,11 @@ def _rangos(salida: str) -> list[tuple[str, int, int, int]]:
             for m in re.finditer(r"^- (### .+?) · lines (\d+)–(\d+) · ([\d,]+) chars$", salida, re.M)]
 
 
-def test_read_task_devuelta_trae_spec_enmiendas_ultima_review_e_indice(srv, proyecto):
+def test_resumen_de_tarea_devuelta_trae_spec_enmiendas_ultima_review_e_indice(srv, proyecto):
     ruta = _t025(proyecto["mem"], "changes_requested")
-    salida = srv.read_task(project="demo", id="T-25")
+    salida = srv.read_document(project="demo", path="T-25")
+    aviso, _, salida = salida.partition("\n")             # una tarea sin rango trae una línea de aviso delante
+    assert aviso.startswith("Task file: showing the working brief.")
     assert salida.startswith("(→ .project/tasks/T-025-bloqueo-fiscal.md)\n---\nid: T-025\n")
     for parte in ("## Goal", "1. Criterio uno.", "## Out of scope", "## Notes", "### Amendment 1 · 2026-10-17 12:00",
                   "3. Criterio enmendado.", "## How to verify"):
@@ -183,46 +185,47 @@ def test_read_task_devuelta_trae_spec_enmiendas_ultima_review_e_indice(srv, proy
         assert bloque.splitlines()[0] == cabecera and len(bloque) == tam
         assert next(l for l in lineas[hasta:] if l.strip()).startswith("### ")   # sin huecos entre bloques
     assert 'read_document("demo", ".project/tasks/T-025-bloqueo-fiscal.md", from_line, to_line)' in salida
-    assert len(salida) < len(ruta.read_text())
+    assert len(salida) < len(ruta.read_text()) + len(aviso)
 
 
 @pytest.mark.parametrize("estado", ["in_review", "failed"])
-def test_read_task_en_revision_o_fallida_trae_el_ultimo_resultado(srv, proyecto, estado):
+def test_resumen_de_tarea_en_revision_o_fallida_trae_el_ultimo_resultado(srv, proyecto, estado):
     _t025(proyecto["mem"], estado, HISTORIA[:3])
-    salida = srv.read_task(project="demo", id="T-025")
+    salida = srv.read_document(project="demo", path="T-025")
     assert "## Result — latest Result (lines " in salida and "resultado-dos" in salida and "652 verdes" in salida
     assert "### Commit 4f24548: rojo" in salida           # los títulos internos del resultado no cortan el bloque
     assert [h for h, *_ in _rangos(salida)] == ["### 2026-10-17 · in_review",
                                                  "### Review 1 · 2026-10-17 · changes_requested"]
 
 
-def test_read_task_en_curso_tras_una_review_la_incluye(srv, proyecto):
+def test_resumen_de_tarea_en_curso_tras_una_review_la_incluye(srv, proyecto):
     _t025(proyecto["mem"], "in_progress")
-    salida = srv.read_task(project="demo", id="T-025")
+    salida = srv.read_document(project="demo", path="T-025")
     assert "## Result — latest Review" in salida and "revision-dos" in salida and len(_rangos(salida)) == 3
 
 
-def test_read_task_sin_resultados(srv, proyecto):
+def test_resumen_de_tarea_sin_resultados(srv, proyecto):
     _nueva(srv)
-    salida = srv.read_task(project="demo", id="T-001")
+    salida = srv.read_document(project="demo", path="T-001")
     assert salida.endswith("## Result\n(no result yet)") and "## Acceptance criteria\n\n1. original" in salida
     assert "(filled in by the coding agent when done)" not in salida
 
 
-def test_read_task_merged_solo_indice(srv, proyecto):
+def test_resumen_de_tarea_merged_solo_indice(srv, proyecto):
     _t025(proyecto["mem"], "merged")
-    salida = srv.read_task(project="demo", id="T-025")
+    salida = srv.read_document(project="demo", path="T-025")
     assert "## Result —" not in salida and len(_rangos(salida)) == 4
 
 
-def test_read_task_id_inexistente(srv, proyecto):
-    assert srv.read_task(project="demo", id="T-099") == "ERROR: T-099 does not exist."
+def test_resumen_de_tarea_id_inexistente(srv, proyecto):
+    assert srv.read_document(project="demo", path="T-099") == \
+        "ERROR: T-099 does not exist; there are no records in .project/tasks yet."
 
 
-def test_read_task_muestra_la_enmienda_escrita_por_amend(srv, proyecto):
+def test_resumen_de_tarea_muestra_la_enmienda_escrita_por_amend(srv, proyecto):
     _nueva(srv)
     srv.amend_task(project="demo", id="T-001", additional_criteria="2. extra")
-    assert "### Amendment 1 · " in srv.read_task(project="demo", id="T-001")
+    assert "### Amendment 1 · " in srv.read_document(project="demo", path="T-001")
 
 
 # ───────────────────────── update_task merged: recordatorio de parciales (P-016) ─────────────────────────
@@ -238,9 +241,8 @@ def test_recordatorio_parcial_es_aplicable_con_update_document(srv, proyecto):
 
 # ───────────────────────── update_document: modos ─────────────────────────
 
-@pytest.mark.parametrize("modo,esperado", [("replace", "replace"), ("append", "append"), ("reemplazar", "replace"),
-                                           ("anexar", "append")])
-def test_modos_ingleses_y_espanoles_hasta_1_1(srv, proyecto, modo, esperado):
+@pytest.mark.parametrize("modo,esperado", [("replace", "replace"), ("append", "append")])
+def test_modos_ingleses(srv, proyecto, modo, esperado):
     srv.create_document(project="demo", path="docs/n.md", content="uno")
     assert f"saved ({esperado})" in srv.update_document(project="demo", path="docs/n.md", content="dos", mode=modo)
     texto = (proyecto["repo"] / "docs" / "n.md").read_text()
@@ -250,7 +252,7 @@ def test_modos_ingleses_y_espanoles_hasta_1_1(srv, proyecto, modo, esperado):
 def test_modo_invalido(srv, proyecto):
     srv.create_document(project="demo", path="docs/n.md", content="uno")
     assert srv.update_document(project="demo", path="docs/n.md", content="x", mode="pisar").startswith(
-        "ERROR: Invalid mode: 'replace' or 'append'")
+        "ERROR: Invalid mode: replace, append")
 
 
 # ───────────────────────── textos en inglés ─────────────────────────
@@ -258,8 +260,10 @@ def test_modo_invalido(srv, proyecto):
 def test_instrucciones_y_bloque_con_nombres_nuevos(srv, proyecto):
     salida = srv.project_instructions(project="demo")
     for nombre in ("get_context", "propose_decision", "accept_decision", "add_pending", "create_task", "amend_task",
-                   "read_task", "request_changes", "/run-task T-NNN", "$run-task T-NNN"):
+                   "list_documents", "read_document", "request_changes", "/run-task T-NNN", "$run-task T-NNN"):
         assert nombre in salida, nombre
+    for retirada in ("read_task", "accept_decisions", "list_tasks", "init_memory"):      # retiradas en 1.1
+        assert retirada not in salida, retirada
     for viejo in HERRAMIENTAS_V0:
         assert not re.search(rf"\b{viejo}\b", salida), viejo
 
@@ -273,44 +277,53 @@ def test_arranque_en_ingles(srv, proyecto):
 
 # ───────────────────────── variables de entorno RATIFACT_* ─────────────────────────
 
-def test_ratifact_gana_sobre_el_respaldo(entorno, monkeypatch, capsys):
+def test_ratifact_gana_sobre_las_variables_viejas(entorno, monkeypatch, capsys):
     nuevo = entorno["tmp"] / "nuevo.json"
     monkeypatch.setenv("RATIFACT_CONFIG", str(nuevo))
     monkeypatch.setenv("RATIFACT_LOG", str(entorno["tmp"] / "nuevo.jsonl"))
+    monkeypatch.setenv("MEMORIA_PROYECTOS_CONFIG", str(entorno["tmp"] / "viejo.json"))
+    monkeypatch.setenv("MEMORIA_PROYECTOS_LOG", str(entorno["tmp"] / "viejo.jsonl"))
+    monkeypatch.delenv("RATIFACT_BASE")
+    monkeypatch.setenv("MEMORIA_PROYECTOS_BASE", str(entorno["tmp"] / "base-vieja"))
     srv = recargar_servidor()
     assert srv.CONFIG == nuevo and srv.LOG_USO == entorno["tmp"] / "nuevo.jsonl"
     err = capsys.readouterr().err
     assert "MEMORIA_PROYECTOS_CONFIG" not in err and "MEMORIA_PROYECTOS_LOG" not in err
-    assert "MEMORIA_PROYECTOS_BASE is deprecated; rename it to RATIFACT_BASE" in err     # BASE sigue por respaldo
+    assert "MEMORIA_PROYECTOS_BASE is ignored since 1.1; rename it to RATIFACT_BASE." in err
 
 
-def test_respaldo_avisa_una_sola_vez_por_variable(entorno, capsys):
+def test_variables_viejas_avisan_una_sola_vez_por_variable(entorno, monkeypatch, capsys):
     from ratifact import config
+    home = entorno["tmp"] / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    for var in ("CONFIG", "LOG", "BASE"):
+        monkeypatch.delenv(f"RATIFACT_{var}")
+        monkeypatch.setenv(f"MEMORIA_PROYECTOS_{var}", entorno["env"][f"RATIFACT_{var}"])
     srv = recargar_servidor()
-    assert str(srv.CONFIG) == entorno["env"]["MEMORIA_PROYECTOS_CONFIG"]
+    assert srv.CONFIG == home / ".config" / "ratifact" / "projects.json"
     err = capsys.readouterr().err
     for var in ("CONFIG", "LOG", "BASE"):
-        assert err.count(f"MEMORIA_PROYECTOS_{var} is deprecated") == 1, err
-    assert config._entorno("CONFIG") == entorno["env"]["MEMORIA_PROYECTOS_CONFIG"]
-    assert "deprecated" not in capsys.readouterr().err                            # una sola vez por proceso
+        assert err.count(f"MEMORIA_PROYECTOS_{var} is ignored since 1.1; rename it to RATIFACT_{var}.") == 1, err
+    assert config._entorno("CONFIG") is None
+    assert "ignored" not in capsys.readouterr().err                            # una sola vez por proceso
 
 
 def test_ruta_de_configuracion_por_defecto(entorno, monkeypatch, tmp_path):
     for var in ("RATIFACT_CONFIG", "MEMORIA_PROYECTOS_CONFIG"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("HOME", str(tmp_path / "casa"))
-    vieja = tmp_path / "casa" / ".config" / "memoria-proyectos" / "projects.json"
-    assert recargar_servidor().CONFIG == vieja
     nueva = tmp_path / "casa" / ".config" / "ratifact" / "projects.json"
+    assert recargar_servidor().CONFIG == nueva
     nueva.parent.mkdir(parents=True)
     nueva.write_text("{}")
-    assert recargar_servidor().CONFIG == nueva and not vieja.exists()             # no se mueve ni crea nada
+    assert recargar_servidor().CONFIG == nueva
 
 
-# ───────────────────────── telemetría y analizar_uso ─────────────────────────
+# ───────────────────────── telemetría y ratifact report ─────────────────────────
 
 def _filas(entorno) -> list[dict]:
-    return [json.loads(l) for l in Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]).read_text().splitlines()]
+    return [json.loads(l) for l in Path(entorno["env"]["RATIFACT_LOG"]).read_text().splitlines()]
 
 
 def test_telemetria_con_nombres_ingleses(srv, proyecto, entorno):
@@ -325,7 +338,7 @@ def test_telemetria_con_nombres_ingleses(srv, proyecto, entorno):
 
 
 def test_analizar_uso_agrega_nombres_viejos_y_nuevos(entorno, monkeypatch, capsys):
-    import analizar_uso
+    from ratifact import informe
     ahora = dt.datetime.now()
     filas = [{"ts": (ahora - dt.timedelta(minutes=i)).isoformat(timespec="seconds"), "herramienta": h,
               "proyecto": "demo", "ms": 1.0, "resp_chars": 400, "error": False}
@@ -333,9 +346,8 @@ def test_analizar_uso_agrega_nombres_viejos_y_nuevos(entorno, monkeypatch, capsy
                                     "leer_documento", "registrar_sesion", "configurar_pruebas"])]
     log = entorno["tmp"] / "mixto.jsonl"
     log.write_text("\n".join(json.dumps(f) for f in filas) + "\n")
-    monkeypatch.setenv("RATIFACT_LOG", str(log))                  # gana sobre MEMORIA_PROYECTOS_LOG
-    monkeypatch.setattr(sys, "argv", ["analizar_uso.py"])
-    analizar_uso.main()
+    monkeypatch.setenv("RATIFACT_LOG", str(log))
+    informe.main([])
     salida = capsys.readouterr().out
     tabla = salida.split("\n\n")[1].splitlines()
     conteo = {l.split()[0]: int(l.split()[1]) for l in tabla[1:]}

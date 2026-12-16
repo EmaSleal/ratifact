@@ -6,6 +6,7 @@ projects.json.bak-v1; (4) regenera DECISIONS.md/OPEN.md; (5) copia el log viejo 
 existe. Idempotente. La ejecución y la vuelta atrás están en ratifact.upgrade_aplicar."""
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -69,10 +70,19 @@ def _vistas_desactualizadas(mem: Path) -> bool:
     return any(not r.is_file() or r.read_text(encoding="utf-8") != t for r, t in _vistas_en(mem).items())
 
 
+def _config_upgrade(config: Path | None) -> Path | None:
+    """Sin config explícita ni RATIFACT_CONFIG y sin config nueva, localiza la pre-1.1 vía `rutas.config_vieja()`."""
+    if config is not None or os.environ.get("RATIFACT_CONFIG"):
+        return config
+    if not rutas.config_nueva().is_file() and rutas.config_vieja().is_file():
+        return rutas.config_vieja()
+    return None
+
+
 def planificar(config: Path | None = None, base: Path | None = None,
                procesos: Callable[[], list[Proceso]] = procesos_servidor, log_viejo: Path | None = None) -> Plan:
     """Calcula qué haría --apply y qué lo impediría, sin escribir nada."""
-    inst = inventario(config, base)
+    inst = inventario(_config_upgrade(config), base)
     plan = Plan(inst, rutas.config_nueva())
     for p in inst.proyectos:
         if p.error:
@@ -93,7 +103,7 @@ def planificar(config: Path | None = None, base: Path | None = None,
         plan.config = nueva
         if plan.config_nueva.exists() and inst.config.resolve() != plan.config_nueva.resolve():
             plan.bloqueos.append(f"{plan.config_nueva} already exists but the configuration in use is {inst.config} "
-                                 "(set by RATIFACT_CONFIG / MEMORIA_PROYECTOS_CONFIG); merge them by hand.")
+                                 "(set by RATIFACT_CONFIG); merge them by hand.")
     viejo, nuevo = log_viejo or rutas.log_viejo(), rutas.log_por_defecto()
     if viejo and viejo.is_file() and not nuevo.exists() and viejo.resolve() != nuevo.resolve():
         plan.log = (viejo, nuevo)

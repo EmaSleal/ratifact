@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ratifact.archivos import ErrorInstalacion, escribir_validado, leer_json, texto_json, validar_json
-from ratifact.plantillas import PLANTILLA_AGENTES, PLANTILLA_AGENTES_V1, PLANTILLA_AGENTES_V2
+from ratifact.plantillas import PLANTILLA_AGENTES, PLANTILLA_AGENTES_V1, PLANTILLA_AGENTES_V2, PLANTILLA_AGENTES_V3
 from ratifact.vocabulario import HERRAMIENTAS_V0
 
 PREFIJO_VIEJO, PREFIJO = "mcp__memoria-proyectos", "mcp__ratifact"
@@ -87,7 +87,7 @@ def planificar_bloques(proyectos: list[tuple[str, Path, list[str]]]) -> tuple[li
     the files that still name the `memoria-proyectos` server in a text written by hand, never edited here)."""
     salida, manuales, vistos = [], [], set()
     for nombre, codigo, repos in proyectos:
-        viejos = [v.format(proyecto=nombre) for v in (PLANTILLA_AGENTES_V1, PLANTILLA_AGENTES_V2)]
+        viejos = [v.format(proyecto=nombre) for v in (PLANTILLA_AGENTES_V3, PLANTILLA_AGENTES_V1, PLANTILLA_AGENTES_V2)]
         nuevo = PLANTILLA_AGENTES.format(proyecto=nombre)
         titulo = PLANTILLA_AGENTES.splitlines()[0]
         for carpeta in [codigo, *(codigo / r for r in repos)]:

@@ -1,5 +1,5 @@
-"""Herramientas de tareas para el agente de código: create_task, update_task, request_changes y list_tasks
-(amend_task y read_task en tareas_brief)."""
+"""Herramientas de tareas para el agente de código: create_task, update_task y request_changes
+(amend_task y el resumen de tarea en tareas_brief)."""
 from __future__ import annotations
 
 import re
@@ -11,14 +11,14 @@ from ratifact import linea_base as _linea_base
 from ratifact import workers as _workers
 from ratifact import registros as _registros  # _ahora se busca en su módulo: las pruebas la reemplazan ahí
 from ratifact.app import _ejecutar, herramienta
-from ratifact.catalogo import _registros_en
+from ratifact.catalogo import _registros_en, _validar_objetivo_activo
 from ratifact.config import ErrorMemoria, _mem, _proyectos, _repos, _valor
 from ratifact.esquema import _bloqueo
 from ratifact.herramientas.decisiones_visibilidad import _avisos_decisiones
 from ratifact.herramientas.tareas_avisos import _guia_update_task
 from ratifact.integraciones import registro as _integraciones
 from ratifact.registros import (_buscar_registro, _commit, _duplicado_reciente, _escribir_registro, _hoy,
-                                _ids_resuelve, _leer_registro, _mensaje_duplicado, _normalizar_id, _resumen_tareas,
+                                _ids_resuelve, _leer_registro, _mensaje_duplicado, _normalizar_id,
                                 _siguiente_id, _slug, _texto_resuelve)
 from ratifact.vocabulario import DECISIONES, ESTADOS, TAREAS, _normalizar_estado
 
@@ -72,6 +72,8 @@ def _validar_decisiones(proyecto: str, decisiones: str) -> str:
 def _validar_resuelve(proyecto: str, resuelve: str) -> list[tuple[str, bool]]:
     """`resuelve` de registrar_tarea (ADR-027): cada id debe existir y estar abierto; si no, ErrorMemoria con todos los
     inválidos (y no se escribe nada)."""
+    if re.search(r"\(\s*parcial\s*\)", resuelve, re.I):
+        raise ErrorMemoria("Invalid `resolves`: use \"(partial)\" to mark a partial item; nothing was created.")
     ids = _ids_resuelve(resuelve)
     abiertos = _pendientes_abiertos(proyecto)
     existentes = {r.id for r in _registros_en(proyecto, "P")}
@@ -85,7 +87,7 @@ def _validar_resuelve(proyecto: str, resuelve: str) -> list[tuple[str, bool]]:
 @herramienta
 def create_task(project: str, title: str, goal: str, acceptance_criteria: str, decisions: str = "",
                 files: str = "", out_of_scope: str = "", notes: str = "", repo: str = "", resolves: str = "",
-                delegation: str = "") -> str:
+                delegation: str = "", objective: str = "") -> str:
     """Creates a work specification for the coding agent in .project/tasks/T-NNN.md (status 'todo').
     In multi-repo projects, `repo` (required) is the folder where the work happens; in single-repo projects it is
     ignored (the response says so).
@@ -99,6 +101,7 @@ def create_task(project: str, title: str, goal: str, acceptance_criteria: str, d
     `delegation`: the task's exception to the delegation policy, decided while planning: "required" or
     "off" (empty = inherit from the project/global policy). Use "off" when the task touches security, is
     cross-cutting, or depends on diagnosing a cause the spec does not know yet. Stored in the task's frontmatter.
+    `objective`: optional id of an active project objective (e.g. "OBJ-1") this task serves; stored in frontmatter.
     The response adds the line of detected integrations (not written into the task).
     The response warns of each code file in `files` with more than 500 lines on the main branch (created anyway).
     Idempotent: if a task with this title (ignoring case and spaces) was created in the last minutes AND is
@@ -125,6 +128,7 @@ def create_task(project: str, title: str, goal: str, acceptance_criteria: str, d
                 return _mensaje_duplicado(dup["id"], f"Run it with: /run-task {dup['id']}") + nota
             ids = _validar_resuelve(proyecto, resuelve) if resuelve.strip() else []
             decisiones_norm = _validar_decisiones(proyecto, decisiones) if decisiones.strip() else ""
+            objetivo_norm = _validar_objetivo_activo(proyecto, objective)
             id_ = _siguiente_id(carpeta, "T")
             ruta = carpeta / f"{id_}-{_slug(titulo)}.md"
             meta = {"id": id_, "title": titulo, "status": "todo", "date": _hoy(),
@@ -136,6 +140,8 @@ def create_task(project: str, title: str, goal: str, acceptance_criteria: str, d
                 meta["resolves"] = _texto_resuelve(ids)
             if politica:
                 meta[_delegacion.CLAVE] = politica
+            if objetivo_norm:
+                meta["objective"] = objetivo_norm
             secciones = [f"# {id_} — {titulo}", "## Goal", objetivo,
                          "## Acceptance criteria", criterios_aceptacion]
             if ids:
@@ -165,8 +171,7 @@ def create_task(project: str, title: str, goal: str, acceptance_criteria: str, d
 
 @herramienta
 def update_task(project: str, id: str, status: str, result: str = "", commit: str = "") -> str:
-    """Changes a task's status (todo, in_progress, in_review, failed, merged, discarded; the Spanish names pendiente,
-    en_curso, en_revision, fallida, integrada, descartada are still accepted until 1.1). Stored in English.
+    """Changes a task's status (todo, in_progress, in_review, failed, merged, discarded).
     `result`: what was done, tests run and their summarized output, deviations from the spec.
     'merged' and 'discarded' only with the user's explicit confirmation.
     To ask for corrections after reviewing a task use `request_changes`, not this status change.
@@ -174,9 +179,9 @@ def update_task(project: str, id: str, status: str, result: str = "", commit: st
     that moment; it is conditional: follow it only if you have those tools. It is not written into the task.
     It also brings a "Model routing" block when the user configured models per role (explore, write, verify), and
     the "Delegation" block of the effective policy (task > project > global, default required): with
-    required it is an instruction, with suggested a suggestion, with off there is none. The effective models and
-    policy are recorded in the task's frontmatter as `routing:` (overwritten on re-runs), together with the server
-    build and the time of the transition.
+    required it is an instruction, with suggested a suggestion, with off there is none. The task's frontmatter records
+    `routing:` (overwritten on re-runs) with effective models (or `models=client-default` for clients that do not apply
+    per-role models), policy, server build, transition time and MCP client (`client=`).
     If this server process is older than the installation on disk, 'in_progress' is refused without changing
     anything (restart the client and repeat it); every other status works and carries a warning.
     With 'in_review' or 'failed', if `result` contains a temporary path (/tmp/, /var/tmp/, /private/tmp/ or a
@@ -184,7 +189,7 @@ def update_task(project: str, id: str, status: str, result: str = "", commit: st
     With 'in_review', if the policy was required and `result` has no valid `Workers:` line, the response carries a
     warning with a proposed corrected line when it can derive one (the status changes anyway). If the task is already
     in review and `result` is only a valid `Workers:` line, it replaces that line in the latest result block instead of
-    adding a block. The routing also records the MCP client (`client=`).
+    adding a block.
     With 'in_review', the response warns if `result` has no `Structure:` line (the status changes anyway).
     With 'in_review', if `size_baseline` is configured on the project (or the task's repo), ratifact compares that
     file via git between the main branch (`main_branch`, or main/master) and `commit` (or the task branch) without
@@ -276,9 +281,3 @@ def request_changes(project: str, id: str, findings: str, additional_criteria: s
             return f"{meta['id']} → changes_requested (review {n}) · commit {sha}\nRe-run it with: /run-task {meta['id']}"
     return _ejecutar(f)
 
-
-@herramienta
-def list_tasks(project: str, include_closed: bool = False) -> str:
-    """Lists the code tasks with their status and branch. Closed ones (merged, discarded) only with
-    include_closed=True."""
-    return _ejecutar(lambda: "\n".join(_resumen_tareas(project, not include_closed)) or "(no tasks)")

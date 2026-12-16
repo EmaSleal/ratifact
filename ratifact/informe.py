@@ -1,7 +1,7 @@
-"""`ratifact report [--days N] [--project P] [--log RUTA]` (antes analizar_uso.py, que queda como envoltorio hasta 1.1):
+"""`ratifact report [--days N] [--project P] [--log RUTA]`:
 resumen del uso a partir del log de telemetría.
 
-Log: --log, si no RATIFACT_LOG (o MEMORIA_PROYECTOS_LOG, respaldo hasta 1.1), si no $XDG_STATE_HOME/ratifact/uso.jsonl
+Log: --log, si no RATIFACT_LOG, si no $XDG_STATE_HOME/ratifact/uso.jsonl
 (el mismo que escribe el servidor). Las herramientas se agregan por su nombre inglés (contrato v1, T-011): las filas
 viejas con el nombre en español se traducen con HERRAMIENTAS_V0, así el historial sigue sumando por herramienta.
 Tokens estimados = caracteres / 4 (aproximación; el texto en español suele rondar 3,5–4,5).
@@ -15,7 +15,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from ratifact import informe_tokens, modelos
+from ratifact import informe_flujo, informe_tokens, modelos
 from ratifact.config import _entorno
 from ratifact.informe_delegacion import indicador_delegacion
 from ratifact.informe_memoria import higiene_pendientes, indicador_decisiones, ruta_config
@@ -34,7 +34,7 @@ def percentil(valores: list, q: float):
 
 
 def ruta_log(argumento: str | None) -> Path:
-    """--log gana sobre RATIFACT_LOG / MEMORIA_PROYECTOS_LOG, que ganan sobre la ruta por defecto (en cada llamada)."""
+    """--log gana sobre RATIFACT_LOG, que gana sobre la ruta por defecto (en cada llamada)."""
     return Path(argumento or _entorno("LOG") or log_por_defecto())
 
 
@@ -59,23 +59,11 @@ def tamano_contexto(filas: list[dict]) -> list[str]:
     return lineas
 
 
-def usos_alias(filas: list[dict]) -> list[str]:
-    """Rutas v1 traducidas por el alias (`alias_ruta` en la telemetría), por proyecto: cuando quede en cero se quita
-    el alias en 1.1 (junto con el esquema.json centinela, ADR-030)."""
-    por = defaultdict(Counter)
-    for f in filas:
-        if f.get("alias_ruta"):
-            por[f.get("proyecto")][f["alias_ruta"]] += 1
-    return [f"  {nombre}: {contar(sum(c.values()), 'use')} · " + ", ".join(f"{r} ×{n}" for r, n in c.most_common(3))
-            for nombre, c in sorted(por.items(), key=lambda kv: str(kv[0]))]
-
-
 def argumentos(ap: argparse.ArgumentParser) -> argparse.ArgumentParser:
-    """Opciones de `ratifact report` (los nombres en español de analizar_uso.py siguen valiendo hasta 1.1)."""
-    ap.add_argument("--days", "--dias", dest="dias", metavar="DAYS", type=int, default=7, help="period in days (default 7)")
-    ap.add_argument("--project", "--proyecto", dest="proyecto", metavar="PROJECT", help="only this project")
-    ap.add_argument("--log", help="log path (default RATIFACT_LOG, MEMORIA_PROYECTOS_LOG or "
-                                  "$XDG_STATE_HOME/ratifact/uso.jsonl)")
+    """Opciones de `ratifact report`."""
+    ap.add_argument("--days", dest="dias", metavar="DAYS", type=int, default=7, help="period in days (default 7)")
+    ap.add_argument("--project", dest="proyecto", metavar="PROJECT", help="only this project")
+    ap.add_argument("--log", help="log path (default RATIFACT_LOG or $XDG_STATE_HOME/ratifact/uso.jsonl)")
     return ap
 
 
@@ -169,12 +157,11 @@ def main(argv: list[str] | None = None, a: argparse.Namespace | None = None) -> 
           f"{contar(len(filas), 'call')} · {contar(corridos, 'elapsed day')} since the first record · "
           f"{contar(len(dias), 'day')} with use "
           f"→ {'MET' if cumple else 'not yet'}")
-    alias = usos_alias(filas)
-    print("- v1 paths translated (alias, removed in 1.1): " + ("none" if not alias else ""))
-    for linea in alias:
-        print(linea)
     print("\nDelegation: tasks with `routing:` changed in the period")
     for linea in indicador_delegacion(desde, a.proyecto):
+        print(linea)
+    print("\nTask flow (time per status)")
+    for linea in informe_flujo.seccion(desde, a.proyecto):
         print(linea)
     if modelos.token_usage(ruta_config()) == "on":
         print("\nToken usage (Claude Code transcripts)")

@@ -1,6 +1,6 @@
 """Comando `ratifact` (ADR-032): `serve` (servidor MCP por stdio, lo que lanzan los clientes), `install` (configura
-los clientes MCP y /run-task, T-013), `report` (resumen del uso, antes analizar_uso.py), `doctor` (diagnóstico de solo
-lectura) y `upgrade` (paso explícito de ADR-029). `install` y `upgrade` sin `--apply` solo muestran el plan.
+los clientes MCP y /run-task, T-013), `report` (resumen del uso), `doctor` (diagnóstico de solo lectura) y `upgrade`
+(paso explícito de ADR-029). `install` y `upgrade` sin `--apply` solo muestran el plan.
 `ratifact --version` muestra la versión."""
 from __future__ import annotations
 
@@ -41,8 +41,21 @@ def _parser() -> argparse.ArgumentParser:
     return ap
 
 
+_MENSAJE_WINDOWS = ("ratifact: native Windows is not supported yet; ratifact works on Linux, macOS "
+                    "and inside WSL on Windows, so install it inside WSL "
+                    "(see the Supported platforms section of the README).")
+
+
+def _plataforma_no_soportada() -> str | None:
+    """Message for native Windows, else None. It runs before any module that imports `fcntl` is loaded."""
+    return _MENSAJE_WINDOWS if sys.platform == "win32" else None
+
+
 def main(argv: list[str] | None = None) -> None:
-    a = _parser().parse_args(argv)
+    a = _parser().parse_args(argv)     # `--help` and `--version` exit here, so they keep working everywhere
+    if (mensaje := _plataforma_no_soportada()):
+        print(mensaje, file=sys.stderr)
+        sys.exit(1)
     if a.comando == "serve":
         import atexit
         from ratifact import build, procesos

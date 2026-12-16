@@ -21,7 +21,7 @@ def _escribir_adr(mem: Path, numero: int, estado: str = "proposed") -> Path:
 
 
 def _filas_log(entorno) -> list[dict]:
-    return [json.loads(l) for l in Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]).read_text().splitlines()]
+    return [json.loads(l) for l in Path(entorno["env"]["RATIFACT_LOG"]).read_text().splitlines()]
 
 
 # ───────────────────────── (a) decide_proposals: errores de validación ─────────────────────────
@@ -112,10 +112,10 @@ def test_cerrar_pendiente_p_1_es_exacto(srv, proyecto):
 def test_actualizar_tarea_t_1_es_exacta(srv, proyecto):
     for i in range(1, 11):
         srv.create_task(project="demo", title=f"Tarea {i}", goal="o", acceptance_criteria="- c")
-    salida = srv.update_task(project="demo", id="t-1", status="en_curso")
+    salida = srv.update_task(project="demo", id="t-1", status="in_progress")
     assert "T-001" in salida and not salida.startswith("ERROR"), salida
     assert "status: todo" in next((proyecto["mem"] / "tasks").glob("T-010-*.md")).read_text()
-    assert srv.update_task(project="demo", id="T-11", status="en_curso") == "ERROR: T-011 does not exist."
+    assert srv.update_task(project="demo", id="T-11", status="in_progress") == "ERROR: T-011 does not exist."
 
 
 # ───────────────────────── (c) review_proposals: orden numérico ─────────────────────────

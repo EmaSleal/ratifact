@@ -20,10 +20,10 @@ def _quitar_esquema(mem):
 def test_memoria_nueva_declara_la_version(srv, proyecto):
     mem = proyecto["mem"]
     assert json.loads((mem / "schema.json").read_text()) == {"version": srv.VERSION_ESQUEMA, "content_language": "en"}
-    assert json.loads((mem / "esquema.json").read_text()) == {"version": srv.VERSION_ESQUEMA}    # centinela ADR-030
+    assert not (mem / "esquema.json").exists()                                                    # sin centinela desde 1.1
     salida = subprocess.run(["git", "-C", str(mem), "ls-files", "schema.json", "esquema.json"],
                             capture_output=True, text=True).stdout
-    assert salida.split() == ["esquema.json", "schema.json"]
+    assert salida.split() == ["schema.json"]
     assert f"schema v{srv.VERSION_ESQUEMA}]" in srv.list_projects()
 
 
@@ -67,7 +67,7 @@ def test_cadena_de_migraciones_en_orden(srv, proyecto_v1, monkeypatch):
     srv.add_pending(project="demo", topic="T", context="c", kind="actionable", next="hacer")
     mem = proyecto_v1["mem"]
     assert llamadas == [2, 3] and _version(mem) == 3
-    assert json.loads((mem / "esquema.json").read_text()) == {"version": 3}           # el centinela acompaña
+    assert not (mem / "esquema.json").exists()                                        # la migración borra el viejo
     assert json.loads((mem / "schema.json").read_text())["content_language"] == "es"  # memoria migrada
     assert log_git(mem)[1] == "memory: migrate schema v1 → v3"
     assert "nuevo.md agregado" in subprocess.run(["git", "-C", str(mem), "log", "-1", "--skip=1", "--format=%b"],
@@ -81,7 +81,7 @@ def test_cadena_de_migraciones_en_orden(srv, proyecto_v1, monkeypatch):
 def test_un_cambio_futuro_desde_v2_conserva_el_idioma(srv, proyecto, monkeypatch):
     monkeypatch.setattr(esquema, "VERSION_ESQUEMA", 3)
     monkeypatch.setattr(esquema, "MIGRACIONES", {**srv.MIGRACIONES, 3: lambda mem: []})
-    srv.list_tasks(project="demo")
+    srv.list_documents(project="demo", folder=".project/tasks")
     assert json.loads((proyecto["mem"] / "schema.json").read_text()) == {"version": 3, "content_language": "en"}
     assert log_git(proyecto["mem"])[0] == "memory: migrate schema v2 → v3"
 
@@ -91,7 +91,7 @@ def test_memoria_mas_nueva_que_el_servidor_no_se_toca(srv, proyecto):
     (mem / "schema.json").write_text(json.dumps({"version": srv.VERSION_ESQUEMA + 1, "content_language": "en"}))
     antes = log_git(mem)
     for salida in (srv.propose_decision(project="demo", title="A", decision="d", rationale="j"),
-                   srv.get_context(project="demo"), srv.list_tasks(project="demo")):
+                   srv.get_context(project="demo"), srv.list_documents(project="demo", folder=".project/tasks")):
         assert salida.startswith("ERROR:") and "Update ratifact" in salida
     assert log_git(mem) == antes and not list((mem / "decisions").glob("ADR-*.md"))
 

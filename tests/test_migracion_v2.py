@@ -114,7 +114,7 @@ def test_vistas_regeneradas_esquema_e_intocables(srv, proyecto_v1):
     assert "**P-001** Elegir arte · owner: Emanuel" in _leer(mem, "OPEN.md")
     assert "P-002 Elegir música (closed 2026-10-05)" in _leer(mem, "OPEN.md")
     assert json.loads(_leer(mem, "schema.json")) == {"version": 2, "content_language": "es"}
-    assert json.loads(_leer(mem, "esquema.json")) == {"version": 2}                   # centinela (ADR-030)
+    assert not (mem / "esquema.json").exists()                                        # sin centinela desde 1.1
     for rel in ("INDEX.md", "docs/notas.md", ".gitignore"):
         assert (mem / rel).read_bytes() == antes[rel], rel
     assert "Content language: es" in srv.get_context(project="demo")
@@ -167,7 +167,7 @@ def test_etiquetas_solo_dentro_del_bloque_de_revision(srv, proyecto_v1):
 
 def test_marcador_de_resultado_v1_se_sigue_reconociendo(srv, proyecto_v1):
     mem = proyecto_v1["mem"]
-    salida = srv.update_task(project="demo", id="T-002", status="en_curso", result="empecé")
+    salida = srv.update_task(project="demo", id="T-002", status="in_progress", result="empecé")
     assert "→ in_progress" in salida
     texto = _leer(mem, "tasks/T-002-pendiente.md")
     assert "(lo completa Claude Code al terminar)" not in texto and texto.endswith("in_progress\nempecé\n")
@@ -179,7 +179,7 @@ def test_cambios_sin_commit_impiden_migrar_y_no_tocan_nada(srv, proyecto_v1):
     mem = proyecto_v1["mem"]
     (mem / "INDEX.md").write_text("editado a mano\n")
     antes = foto(mem)
-    salida = srv.list_tasks(project="demo")
+    salida = srv.list_documents(project="demo", folder=".project/tasks")
     assert salida.startswith("ERROR:") and "uncommitted changes" in salida and "INDEX.md" in salida
     assert foto(mem) == antes and _git(mem, "tag") == "" and log_git(mem) == ["memoria v1"]
 
@@ -260,8 +260,8 @@ def test_reversible_con_git_checkout_pre_v2(srv, proyecto_v1):
 
 
 def test_herramienta_de_solo_lectura_tambien_migra(srv, proyecto_v1):
-    salida = srv.list_tasks(project="demo")
-    assert "migrated to schema v2" in salida and "**T-002** [todo] Tarea nueva" in salida
+    salida = srv.list_documents(project="demo", folder=".project/tasks")
+    assert "migrated to schema v2" in salida and "T-002 · todo · t-002-tarea-nueva · Tarea nueva" in salida
 
 
 # ───────────────────────── memorias reales (solo copias; se omite si no están) ─────────────────────────

@@ -86,12 +86,12 @@ def test_confirmar_en_lote_es_todo_o_nada(srv, proyecto):
     for t in "ABC":
         _registrar(srv, titulo=t)
     srv.accept_decision(project="demo", id="ADR-003", user_quote="ok")
-    salida = srv.accept_decisions(project="demo", ids=["ADR-001", "ADR-003"], user_quote="confirmo 1 y 3")
+    salida = srv.accept_decision(project="demo", id=["ADR-001", "ADR-003"], user_quote="confirmo 1 y 3")
     assert "none was accepted" in salida
     meta, _ = srv._leer_registro(next((proyecto["mem"] / "decisions").glob("ADR-001*.md")))
     assert meta["status"] == "proposed"
-    assert srv.accept_decisions(project="demo", ids=["ADR-001"], user_quote="").startswith("ERROR:")
-    salida = srv.accept_decisions(project="demo", ids=["adr-001", "ADR-002", "ADR-001"], user_quote="confirmo 1 y 2")
+    assert srv.accept_decision(project="demo", id=["ADR-001"], user_quote="").startswith("ERROR:")
+    salida = srv.accept_decision(project="demo", id=["adr-001", "ADR-002", "ADR-001"], user_quote="confirmo 1 y 2")
     assert "2 → accepted (ADR-001, ADR-002)" in salida
     texto = next((proyecto["mem"] / "decisions").glob("ADR-002*.md")).read_text()
     assert ", batch)" in texto and "> confirmo 1 y 2" in texto

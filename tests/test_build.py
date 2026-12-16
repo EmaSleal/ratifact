@@ -222,7 +222,7 @@ def test_las_demas_herramientas_funcionan_con_el_aviso(srv, proyecto, monkeypatc
     for salida in (srv.update_task(project="demo", id="T-001", status="in_review", result="Workers: none — "
                                                                                           "reason: prueba"),
                    srv.search(project="demo", query="Algo"),
-                   srv.read_task(project="demo", id="T-001"),
+                   srv.read_document(project="demo", path="T-001"),
                    srv.update_task(project="demo", id="T-001", status="merged")):
         assert salida.startswith("⚠ This ratifact server"), salida
         assert "ERROR" not in salida.split("\n\n", 1)[1][:6]
@@ -231,7 +231,7 @@ def test_las_demas_herramientas_funcionan_con_el_aviso(srv, proyecto, monkeypatc
 
 def test_sin_obsolescencia_ninguna_respuesta_lleva_el_aviso(srv, proyecto, monkeypatch):
     _obsoleto(monkeypatch, False)
-    salidas = [_en_curso(srv), srv.search(project="demo", query="Algo"), srv.read_task(project="demo", id="T-001"),
+    salidas = [_en_curso(srv), srv.search(project="demo", query="Algo"), srv.read_document(project="demo", path="T-001"),
                srv.update_task(project="demo", id="T-001", status="in_review", result="x"),
                srv.get_context(project="demo")]
     assert not any("⚠ This ratifact server" in s for s in salidas)
@@ -259,7 +259,7 @@ def test_routing_graba_build_y_fecha(srv, proyecto):
     from ratifact import build
     _en_curso(srv)
     routing = _meta(proyecto["mem"])["routing"]
-    m = re.fullmatch(r"explore=\S+,write=\S+,verify=\S+ · delegation=required · build=(\S+) · at=(\S+) · client=unknown", routing)
+    m = re.fullmatch(r"models=client-default · delegation=required · build=(\S+) · at=(\S+) · client=unknown", routing)
     assert m, routing
     assert m.group(1) == build.build_id()
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d[+-]\d\d:\d\d", m.group(2)), m.group(2)

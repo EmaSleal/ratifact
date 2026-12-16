@@ -1,4 +1,4 @@
-"""Herramientas de decisiones (ADR): propose, accept (una o en lote), review, decide con formulario, reject y
+"""Herramientas de decisiones (ADR): propose (con supersedes), accept (una o en lote), review, decide con formulario, reject y
 supersede."""
 from __future__ import annotations
 
@@ -19,9 +19,12 @@ from ratifact.vocabulario import DECISIONES
 
 @herramienta
 def propose_decision(project: str, title: str, decision: str, rationale: str,
-                     alternatives: str = "", summary: str = "") -> str:
+                     alternatives: str = "", summary: str = "", supersedes: str = "") -> str:
     """Creates an ADR. It is ALWAYS 'proposed'. To accept it, call accept_decision afterwards: that tool asks for
     the user's approval. `summary`: one line for the decisions view.
+    `supersedes`: optional id of an ACCEPTED decision this one replaces (checked now: it must exist and be
+    accepted, otherwise nothing is created). Nothing changes until the user accepts the new one: accept_decision then
+    marks the old one superseded in the same commit.
     Idempotent: if an ADR with this title (ignoring case and spaces) was created in the last minutes AND
     is STILL 'proposed', nothing new is created and the existing id is returned. If that ADR already changed status
     (e.g. rejected: the user asked for another version), a human already intervened, so a new ADR is recorded."""
@@ -31,6 +34,13 @@ def propose_decision(project: str, title: str, decision: str, rationale: str,
         with _bloqueo(proyecto):
             carpeta = _mem(proyecto) / DECISIONES
             carpeta.mkdir(parents=True, exist_ok=True)
+            anterior = ""
+            if supersedes.strip():
+                anterior = _normalizar_id(supersedes)
+                try:
+                    _sustituible(carpeta, anterior)
+                except ErrorMemoria as e:
+                    raise ErrorMemoria(f"Invalid `supersedes`: {str(e).rstrip('.')}; nothing was created.")
             dup = _duplicado_reciente(carpeta, "ADR", "title", titulo, "proposed")
             if dup:
                 return _mensaje_duplicado(dup["id"])
@@ -39,69 +49,92 @@ def propose_decision(project: str, title: str, decision: str, rationale: str,
             meta = {"id": id_, "title": titulo, "status": "proposed", "date": _hoy(),
                     "created": _registros._ahora().isoformat(timespec="seconds"),
                     "summary": (resumen or decision.splitlines()[0])[:160]}
+            if anterior:
+                meta["supersedes"] = anterior
             cuerpo = f"# {id_} — {titulo}\n\n## Decision\n{decision}\n\n## Rationale\n{justificacion}\n"
             if alternativas:
                 cuerpo += f"\n## Alternatives considered\n{alternativas}\n"
             _escribir_registro(ruta, meta, cuerpo)
             sha = _commit(proyecto, [ruta, *_regenerar_vistas(proyecto)], f"{id_} {titulo} ({meta['status']})")
-            return f"{id_} recorded as {meta['status']} · commit {sha}"
+            cola = f" (will supersede {anterior} once accepted)" if anterior else ""
+            return f"{id_} recorded as {meta['status']}{cola} · commit {sha}"
     return _ejecutar(f)
 
 
+def _sustituible(carpeta, id_: str):
+    """(ruta, meta, cuerpo) de la ADR `id_` si existe y está accepted; si no, ErrorMemoria."""
+    ruta = _buscar_registro(carpeta, id_)
+    meta, cuerpo = _leer_registro(ruta)
+    if meta.get("status") != "accepted":
+        raise ErrorMemoria(f"{meta.get('id')} is '{meta.get('status')}'; only an accepted decision can be superseded.")
+    return ruta, meta, cuerpo
+
+
 @herramienta
-def accept_decision(project: str, id: str, user_quote: str) -> str:
+def accept_decision(project: str, id: str | list[str], user_quote: str) -> str:
     """Moves a decision from 'proposed' to 'accepted'. It is the ONLY way to accept a decision and the client asks
     for the user's approval on every call. `user_quote`: the user's literal words confirming it in the chat (stored
-    in the ADR as evidence). Never call it without that confirmation."""
+    in the ADR as evidence). Never call it without that confirmation.
+    `id`: one id ("ADR-NNN") or a list of ids (max 30) to accept several with a single user approval; use a list only
+    when the user explicitly accepted all of them in the same message (`user_quote` is that literal message). A list
+    is all or nothing, in one commit: if any id does not exist or is not proposed, none is accepted and the error
+    names it.
+    If a proposal was created with `supersedes`, accepting it also marks that decision superseded in the same commit
+    (checked again now: if it is no longer accepted, nothing is accepted)."""
     proyecto, cita_usuario = project, user_quote
 
     def f():
         if len(cita_usuario.strip()) < 2:
             raise ErrorMemoria(FALTA_CITA)
-        with _bloqueo(proyecto):
-            ruta = _buscar_registro(_mem(proyecto) / DECISIONES, id)
-            meta, cuerpo = _leer_registro(ruta)
-            if meta.get("status") != "proposed":
-                raise ErrorMemoria(f"{meta.get('id')} is '{meta.get('status')}'; only proposed decisions can be accepted.")
-            meta["status"], meta["accepted"] = "accepted", _hoy()
-            cuerpo = cuerpo.rstrip() + f"\n\n## Acceptance ({_hoy()})\n> {cita_usuario.strip()}\n"
-            _escribir_registro(ruta, meta, cuerpo)
-            sha = _commit(proyecto, [ruta, *_regenerar_vistas(proyecto)], f"{meta['id']} accepted")
-            return f"{meta['id']} → accepted · commit {sha}"
-    return _ejecutar(f)
-
-
-@herramienta
-def accept_decisions(project: str, ids: list[str], user_quote: str) -> str:
-    """Accepts SEVERAL proposals with a single user approval; the user sees the full list when approving. Use it only
-    when the user explicitly accepted those decisions in the same message; `user_quote` is that literal message.
-    All or nothing: if any of them is not proposed or does not exist, none is accepted."""
-    proyecto, cita_usuario = project, user_quote
-
-    def f():
-        if len(cita_usuario.strip()) < 2:
-            raise ErrorMemoria(FALTA_CITA)
-        unicos = list(dict.fromkeys(_normalizar_id(i) for i in ids if i.strip()))
+        pedidos = id if isinstance(id, list) else [id]
+        unicos = list(dict.fromkeys(_normalizar_id(i) for i in pedidos if i.strip()))
         if not unicos:
             raise ErrorMemoria("The list of ids is empty.")
         if len(unicos) > 30:
             raise ErrorMemoria("At most 30 decisions per batch.")
+        lote = isinstance(id, list)
         with _bloqueo(proyecto):
             carpeta = _mem(proyecto) / DECISIONES
-            registros = []
+            registros, sustituidas = [], {}
             for id_ in unicos:
-                ruta = _buscar_registro(carpeta, id_)
+                try:
+                    ruta = _buscar_registro(carpeta, id_)
+                except ErrorMemoria as e:
+                    raise ErrorMemoria(f"{str(e).rstrip('.')}; none was accepted." if lote else str(e))
                 meta, cuerpo = _leer_registro(ruta)
                 if meta.get("status") != "proposed":
-                    raise ErrorMemoria(f"{meta.get('id')} is '{meta.get('status')}'; none was accepted.")
+                    raise ErrorMemoria(f"{meta.get('id')} is '{meta.get('status')}'; " + (
+                        "none was accepted." if lote else "only proposed decisions can be accepted."))
+                if meta.get("supersedes"):
+                    objetivo = _normalizar_id(meta["supersedes"])
+                    try:
+                        if objetivo in sustituidas:
+                            raise ErrorMemoria(f"{sustituidas[objetivo]} and {meta['id']} both supersede {objetivo}")
+                        sustituidas[objetivo] = meta["id"]
+                        _sustituible(carpeta, objetivo)
+                    except ErrorMemoria as e:
+                        raise ErrorMemoria(f"{meta['id']} supersedes {objetivo}, which cannot be superseded now "
+                                           f"({str(e).rstrip('.')}); none was accepted.")
                 registros.append((ruta, meta, cuerpo))
+            rutas = []
             for ruta, meta, cuerpo in registros:
                 meta["status"], meta["accepted"] = "accepted", _hoy()
-                cuerpo = cuerpo.rstrip() + f"\n\n## Acceptance ({_hoy()}, batch)\n> {cita_usuario.strip()}\n"
+                lote_txt = ", batch" if lote else ""
+                cuerpo = cuerpo.rstrip() + f"\n\n## Acceptance ({_hoy()}{lote_txt})\n> {cita_usuario.strip()}\n"
                 _escribir_registro(ruta, meta, cuerpo)
-            sha = _commit(proyecto, [r for r, _, _ in registros] + _regenerar_vistas(proyecto),
-                          f"{len(registros)} decisions accepted in batch: {', '.join(unicos)}")
-            return f"{len(registros)} → accepted ({', '.join(unicos)}) · commit {sha}"
+                rutas.append(ruta)
+            for objetivo, nueva in sustituidas.items():
+                ruta, meta, cuerpo = _sustituible(carpeta, objetivo)
+                meta["status"], meta["superseded_by"] = "superseded", nueva
+                _escribir_registro(ruta, meta, cuerpo)
+                rutas.append(ruta)
+            olds = ", ".join(sustituidas)
+            sha = _commit(proyecto, rutas + _regenerar_vistas(proyecto),
+                          (f"{len(registros)} decisions accepted in batch: {', '.join(unicos)}" if lote
+                           else f"{unicos[0]} accepted") + (f" (supersedes {olds})" if olds else ""))
+            if lote:
+                return f"{len(registros)} → accepted ({', '.join(unicos)}) · commit {sha}"
+            return f"{unicos[0]} → accepted" + (f" (supersedes {olds})" if olds else "") + f" · commit {sha}"
     return _ejecutar(f)
 
 
@@ -136,7 +169,7 @@ def review_proposals(project: str, from_id: str = "", limit: int = 10, summary: 
                if resto else "")
         return (f"{len(propuestas)} proposal(s) to review; showing {len(pagina)}. Present them to the user as "
                 "multiple-choice questions if the app supports it (accept / adjust / reject / postpone). "
-                "Then: accept (accept_decision, or accept_decisions if the user approves several in the same "
+                "Then: accept (accept_decision; `id` may be a list if the user approves several in the same "
                 "message), adjust (propose a new one and supersede_decision) or reject (reject_decision). "
                 "One write at a time, not in parallel.\n\n" + cuerpo_txt + pie)
     return _ejecutar(f)

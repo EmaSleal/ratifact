@@ -8,13 +8,13 @@ import pytest
 from mcp import ClientSession, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
 
-from conftest import RAIZ_REPO
+from conftest import RAIZ_REPO, log_git
 
 
 def _correr(entorno, cuerpo, elicitacion=None):
     async def principal():
-        params = StdioServerParameters(command=sys.executable, args=[str(RAIZ_REPO / "servidor.py")],
-                                       env={**os.environ, **entorno["env"]})
+        params = StdioServerParameters(command=sys.executable, args=["-m", "ratifact", "serve"],
+                                       env={**os.environ, "PYTHONPATH": str(RAIZ_REPO), **entorno["env"]})
         async with stdio_client(params) as (r, w):
             async with ClientSession(r, w, elicitation_callback=elicitacion) as s:
                 await s.initialize()
@@ -90,30 +90,48 @@ def test_confirmar_lote_acepta_lista_por_mcp(srv, proyecto, entorno):
         srv.propose_decision(project="demo", title=t, decision="d", rationale="j")
 
     async def cuerpo(s):
-        esquema = next(t for t in (await s.list_tools()).tools if t.name == "accept_decisions").inputSchema
-        res = await s.call_tool("accept_decisions",
-                                {"project": "demo", "ids": ["ADR-001", "ADR-002"], "user_quote": "confirmo ambas"})
+        esquema = next(t for t in (await s.list_tools()).tools if t.name == "accept_decision").inputSchema
+        res = await s.call_tool("accept_decision",
+                                {"project": "demo", "id": ["ADR-001", "ADR-002"], "user_quote": "confirmo ambas"})
         return esquema, _texto(res)
     esquema, salida = _correr(entorno, cuerpo)
-    assert esquema["properties"]["ids"]["type"] == "array"
+    assert {t["type"] for t in esquema["properties"]["id"]["anyOf"]} == {"string", "array"}   # un id o una lista
     assert "2 → accepted" in salida
 
 
-@pytest.mark.parametrize("comando", [[sys.executable], ["uv", "run", "--script"]], ids=["python", "uv"])
-def test_arranca_desde_cualquier_carpeta(entorno, tmp_path, comando):
-    """servidor.py importa el paquete ratifact aunque el cwd esté fuera del repositorio."""
-    if comando[0] == "uv" and not shutil.which("uv"):
-        pytest.skip("uv no está instalado")
+def test_las_herramientas_retiradas_en_1_1_dan_herramienta_desconocida_por_mcp(srv, proyecto, entorno):
+    """read_task, accept_decisions, list_tasks e init_memory ya no existen y no tienen alias: el SDK responde con su
+    error normal de herramienta desconocida (y nada se escribe)."""
+    commits = log_git(proyecto["mem"])
+    args = {"read_task": {"project": "demo", "id": "T-001"},
+            "accept_decisions": {"project": "demo", "ids": ["ADR-001"], "user_quote": "ok"},
+            "list_tasks": {"project": "demo"}, "init_memory": {"project": "demo"}}
+
+    async def cuerpo(s):
+        nombres = {t.name for t in (await s.list_tools()).tools}
+        return nombres, {n: await s.call_tool(n, a) for n, a in args.items()}
+    nombres, respuestas = _correr(entorno, cuerpo)
+    assert len(nombres) == 27 and not nombres & set(args)
+    for nombre, res in respuestas.items():
+        assert res.isError and f"Unknown tool: {nombre}" in _texto(res), (nombre, _texto(res))
+    assert log_git(proyecto["mem"]) == commits
+
+
+def test_arranca_desde_cualquier_carpeta(entorno, tmp_path):
+    """`python -m ratifact serve` arranca aunque el cwd esté fuera del repositorio."""
     cwd = tmp_path / "otra_carpeta"
     cwd.mkdir()
     assert RAIZ_REPO not in cwd.resolve().parents
 
     async def principal():
-        params = StdioServerParameters(command=comando[0], args=[*comando[1:], str(RAIZ_REPO / "servidor.py")],
-                                       env={**os.environ, **entorno["env"]}, cwd=str(cwd))
+        params = StdioServerParameters(command=sys.executable, args=["-m", "ratifact", "serve"],
+                                       env={**os.environ, "PYTHONPATH": str(RAIZ_REPO), **entorno["env"]},
+                                       cwd=str(cwd))
         async with stdio_client(params) as (r, w):
             async with ClientSession(r, w) as s:
                 await s.initialize()
                 return {t.name for t in (await s.list_tools()).tools}
     herramientas = asyncio.run(principal())
-    assert len(herramientas) == 29 and {"get_context", "register_project", "classify_pending"} <= herramientas
+    assert len(herramientas) == 27 and {
+        "get_context", "register_project", "classify_pending", "add_objective", "close_objective"
+    } <= herramientas

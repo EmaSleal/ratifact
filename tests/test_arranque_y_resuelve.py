@@ -1,7 +1,7 @@
 """T-009: arranque compacto (ADR-026) y vínculo tarea ↔ pendiente con `resuelve` (ADR-027).
 get_context lista los pendientes abiertos desde el catálogo, una línea cada uno; OPEN.md no cambia.
-create_task valida y guarda `resuelve`; update_task(..., "integrada" o "merged") recuerda los que siguen abiertos sin
-cerrar nada; analizar_uso.py reporta el tamaño del arranque y la higiene de pendientes referenciados."""
+create_task valida y guarda `resuelve`; update_task(..., "merged") recuerda los que siguen abiertos sin
+cerrar nada; `ratifact report` reporta el tamaño del arranque y la higiene de pendientes referenciados."""
 import datetime as dt
 import json
 from pathlib import Path
@@ -93,8 +93,8 @@ def test_open_md_igual_antes_y_despues(srv, proyecto):
     assert b"## Recently closed" in antes and b"Cuerpo" in antes and b"owner: Emanuel" in antes
     srv.get_context(project="demo")
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c",
-                        resolves="P-1, P-2 (parcial)")
-    srv.update_task(project="demo", id="T-001", status="integrada")
+                        resolves="P-1, P-2 (partial)")
+    srv.update_task(project="demo", id="T-001", status="merged")
     assert vista.read_bytes() == antes
 
 
@@ -122,7 +122,7 @@ def test_resuelve_normaliza_guarda_y_muestra_seccion(srv, proyecto):
     for tema in ("Parry", "Esquiva"):
         srv.add_pending(project="demo", topic=tema, context="c", kind="actionable", next="Resolver")
     salida = srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c",
-                                 resolves=" p-1 ,P-002( Parcial ) , P-01")
+                                 resolves=" p-1 ,P-002( Partial ) , P-01")
     assert salida.startswith("T-001 created"), salida
     texto = _tarea(proyecto["mem"])
     assert "\nresolves: P-001, P-002 (partial)\n" in texto
@@ -135,7 +135,7 @@ def test_resuelve_invalido_nombra_los_malos_y_no_escribe(srv, proyecto):
     srv.close_pending(project="demo", id="P-002", resolution="r")
     commits = log_git(proyecto["mem"])
     salida = srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c",
-                                 resolves="P-1, P-2 (parcial), p-99, ADR-1")
+                                 resolves="P-1, P-2 (partial), p-99, ADR-1")
     assert salida.startswith("ERROR:") and "P-001" not in salida, salida
     assert "P-002 (not open)" in salida and "P-099 (does not exist)" in salida and "ADR-001 (does not exist)" in salida
     assert not list((proyecto["mem"] / "tasks").glob("T-*.md")) and log_git(proyecto["mem"]) == commits
@@ -161,10 +161,10 @@ def test_integrada_recuerda_los_pendientes_abiertos_sin_tocarlos(srv, proyecto):
     for tema in ("Parry", "Esquiva", "Salto"):
         srv.add_pending(project="demo", topic=tema, context="c", kind="actionable", next="Resolver")
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c",
-                        resolves="P-1, P-2 (parcial), P-3")
+                        resolves="P-1, P-2 (partial), P-3")
     srv.close_pending(project="demo", id="P-3", resolution="r")
     pendientes = {p.name: p.read_bytes() for p in (proyecto["mem"] / "pending").glob("*.md")}
-    salida = srv.update_task(project="demo", id="T-1", status="integrada")
+    salida = srv.update_task(project="demo", id="T-1", status="merged")
     cabecera, recordatorio = salida.split("\n\n")
     assert cabecera.startswith("T-001 → merged · commit ")
     p2 = next((proyecto["mem"] / "pending").glob("P-002-*.md")).name
@@ -182,14 +182,14 @@ def test_integrada_sin_resuelve_o_todos_cerrados_no_cambia(srv, proyecto):
     srv.create_task(project="demo", title="Con", goal="o", acceptance_criteria="c", resolves="P-1")
     srv.close_pending(project="demo", id="P-1", resolution="r")
     for id_ in ("T-001", "T-002"):
-        salida = srv.update_task(project="demo", id=id_, status="integrada")
+        salida = srv.update_task(project="demo", id=id_, status="merged")
         assert salida.startswith(f"{id_} → merged · commit ") and "\n" not in salida, salida
 
 
 def test_otros_estados_no_recuerdan(srv, proyecto):
     srv.add_pending(project="demo", topic="Parry", context="c", kind="actionable", next="Resolver")
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c", resolves="P-1")
-    for estado in ("en_revision", "fallida", "descartada"):
+    for estado in ("in_review", "failed", "discarded"):
         assert "sigue abierto" not in srv.update_task(project="demo", id="T-1", status=estado)
 
 
@@ -200,11 +200,11 @@ def test_analizar_uso_pendientes_referenciados_por_tareas_integradas(srv, proyec
         srv.add_pending(project="demo", topic=tema, context="c", kind="actionable", next="Resolver")
     srv.close_pending(project="demo", id="P-6", resolution="r")
     srv.create_task(project="demo", title="A", goal="Cubre P-002 y p-6", acceptance_criteria="c",
-                        resolves="P-1 (parcial)", out_of_scope="P-004", notes="P-005")
-    srv.update_task(project="demo", id="T-1", status="en_revision", result="Queda P-003")
+                        resolves="P-1 (partial)", out_of_scope="P-004", notes="P-005")
+    srv.update_task(project="demo", id="T-1", status="in_review", result="Queda P-003")
     srv.request_changes(project="demo", id="T-1", findings="Falta P-004")
-    srv.update_task(project="demo", id="T-1", status="en_revision", result="Sigue P-005")
-    srv.update_task(project="demo", id="T-1", status="integrada")
+    srv.update_task(project="demo", id="T-1", status="in_review", result="Sigue P-005")
+    srv.update_task(project="demo", id="T-1", status="merged")
     srv.create_task(project="demo", title="B", goal="P-002 sin integrar", acceptance_criteria="c")
     hoy = dt.date.today().isoformat()
     log = _log_filas(entorno["tmp"] / "log" / "uso.jsonl", [{"herramienta": "search", "resp_chars": 10}])
@@ -236,7 +236,7 @@ def test_analizar_uso_higiene_sin_referencias(srv, proyecto, entorno, monkeypatc
 def test_contrato_registrar_tarea_tiene_resuelve():
     contrato = json.loads((Path(__file__).parent / "contrato_herramientas.json").read_text(encoding="utf-8"))
     herramientas = {h["nombre"]: h for h in contrato["herramientas"]}
-    assert len(herramientas) == 29
+    assert len(herramientas) == 27
     tarea = herramientas["create_task"]
     assert tarea["esquema_entrada"]["properties"]["resolves"] == {"default": "", "title": "Resolves", "type": "string"}
     assert "`resolves`" in tarea["descripcion"] and "never closes pending items" in tarea["descripcion"]

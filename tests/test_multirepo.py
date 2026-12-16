@@ -32,7 +32,7 @@ def test_alta_detecta_repos_y_pruebas_por_repo(srv, multi, entorno):
     assert "Multi-repo project: app, backend, frontend" in multi["salida"]
     assert "in the root folder AND in each repo" in multi["salida"]      # Codex no sube más allá del repo git
     assert "- `backend/`: `./mvnw test`" in multi["salida"] and "- `frontend/`: `npm test`" in multi["salida"]
-    config = json.loads(Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"]).read_text())
+    config = json.loads(Path(entorno["env"]["RATIFACT_CONFIG"]).read_text())
     assert config["fractall"]["tests"] == {"backend": "./mvnw test", "frontend": "npm test"}
     assert "repos: app, backend, frontend" in srv.list_projects()
 
@@ -45,7 +45,7 @@ def test_tarea_exige_repositorio_y_verifica_en_el_suyo(srv, multi):
                         repo="backend")
     tarea = next((multi["mem"] / "tasks").glob("T-001*.md")).read_text()
     assert "\nrepo: backend\n" in tarea and "From `backend/`: `./mvnw test`" in tarea
-    assert "in backend/" in srv.list_tasks(project="fractall")
+    assert "in backend/" in srv.list_documents(project="fractall", folder=".project/tasks")
 
 
 def test_un_solo_repo_ignora_repositorio(srv, proyecto):

@@ -18,7 +18,7 @@ def _listar(srv, clave):
 def test_listado_de_registros_es_id_estado_titulo_sin_ruta(srv, proyecto):
     _crear(srv)
     esperado = {"decisions": "ADR-001 · proposed · Decisión de prueba", "pending": "P-001 · open · Tema de prueba",
-                "tasks": "T-001 · todo · Tarea de prueba"}
+                "tasks": "T-001 · todo · t-001-tarea-de-prueba · Tarea de prueba"}   # tareas: con rama
     for clave, linea in esperado.items():
         lineas = _listar(srv, clave)
         assert lineas == [linea]
@@ -27,7 +27,8 @@ def test_listado_de_registros_es_id_estado_titulo_sin_ruta(srv, proyecto):
 
 def test_titulo_de_100_caracteres_entero_y_de_101_cortado(srv, proyecto):
     _crear(srv, titulo_t="a" * 100, tema="b" * 101)
-    assert _listar(srv, "tasks") == [f"T-001 · todo · {'a' * 100}"]
+    tarea = _listar(srv, "tasks")
+    assert len(tarea) == 1 and tarea[0].startswith("T-001 · todo · t-001-a") and tarea[0].endswith(f" · {'a' * 100}")
     linea = _listar(srv, "pending")[0]
     assert linea == f"P-001 · open · {'b' * 99}…"
     assert len(linea.split(" · ", 2)[2]) == 100

@@ -1,9 +1,7 @@
-"""Comando `ratifact` (T-012): versión, subcomandos, `report` (antes analizar_uso.py), `doctor` de solo lectura con sus
-acciones pendientes y código de salida, y el respaldo de configuración tras el upgrade."""
+"""Comando `ratifact` (T-012): versión, subcomandos, `report`, `doctor` de solo lectura con sus acciones pendientes
+y código de salida."""
 import json
 import re
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -37,18 +35,10 @@ def test_subcomandos_en_la_ayuda(capsys):
 
 def test_report_con_opciones_en_ingles(entorno, capsys):
     from ratifact import cli
-    _escribir_log(Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]), "get_context")
+    _escribir_log(Path(entorno["env"]["RATIFACT_LOG"]), "get_context")
     cli.main(["report", "--days", "3", "--project", "demo"])
     salida = capsys.readouterr().out
     assert "last 3 days" in salida and "get_context" in salida
-
-
-def test_analizar_uso_sigue_como_envoltorio(entorno):
-    _escribir_log(Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]), "search")
-    import os
-    r = subprocess.run([sys.executable, str(RAIZ_REPO / "analizar_uso.py"), "--dias", "2"], capture_output=True,
-                       text=True, env={**os.environ, **entorno["env"]})
-    assert r.returncode == 0 and "last 2 days" in r.stdout and "search" in r.stdout
 
 
 def _doctor(vieja, capsys, paquete=None):
@@ -57,23 +47,26 @@ def _doctor(vieja, capsys, paquete=None):
     return codigo, capsys.readouterr().out
 
 
-def test_doctor_informa_y_no_escribe_nada(vieja, entorno, capsys):
+def test_doctor_informa_y_no_escribe_nada(vieja, entorno, monkeypatch, capsys):
+    for sufijo in ("CONFIG", "LOG", "BASE"):
+        monkeypatch.setenv(f"MEMORIA_PROYECTOS_{sufijo}", entorno["env"][f"RATIFACT_{sufijo}"])
     antes = arbol(entorno["tmp"])
     codigo, salida = _doctor(vieja, capsys)
     assert arbol(entorno["tmp"]) == antes
     assert codigo == 1
+    assert "is deprecated (removed in 1.1)" not in salida
     base = vieja["base"]
     from ratifact import __version__
     for esperado in (f"ratifact {__version__}", f"Running from: working copy {RAIZ_REPO}", "changes in the working tree reach the clients immediately",
-                     f"Configuration: {vieja['config']} (from MEMORIA_PROYECTOS_CONFIG (deprecated))",
+                     f"Configuration: {vieja['config']} (from RATIFACT_CONFIG)",
                      "Keys in projects.json: Spanish",
                      f"memory: {base / '.memorias' / 'uno'} · schema v1 · old default (.memorias/) · git: clean",
                      f"memory: {base / 'juego' / '.project'} · schema v1 · custom path · git: clean",
                      f"memory: {base / '.memorias' / 'dos'} · schema v2 · old default (.memorias/)",
                      "integrations: codegraph (off)", "Usage log:", f"Old usage log: {vieja['log']}",
-                     "Deprecated variables: MEMORIA_PROYECTOS_CONFIG, MEMORIA_PROYECTOS_LOG, MEMORIA_PROYECTOS_BASE",
+                     "Ignored variables: MEMORIA_PROYECTOS_CONFIG, MEMORIA_PROYECTOS_LOG, MEMORIA_PROYECTOS_BASE",
                      "Pending actions:", "run `ratifact upgrade`", "2. move uno",
-                     "MEMORIA_PROYECTOS_CONFIG is deprecated (removed in 1.1): rename it to RATIFACT_CONFIG"):
+                     "MEMORIA_PROYECTOS_CONFIG is ignored since 1.1: rename it to RATIFACT_CONFIG"):
         assert esperado in salida, (esperado, salida)
 
 
@@ -87,11 +80,7 @@ def test_doctor_detecta_integraciones_y_memoria_sucia(vieja, capsys):
 
 def test_doctor_sin_pendientes_tras_el_upgrade_sale_con_0(vieja, entorno, capsys, monkeypatch, tmp_path):
     assert correr(vieja, capsys, aplicar=True)[0] == 0
-    for sufijo in ("CONFIG", "LOG", "BASE"):
-        valor = entorno["env"][f"MEMORIA_PROYECTOS_{sufijo}"]
-        monkeypatch.delenv(f"MEMORIA_PROYECTOS_{sufijo}")
-        if sufijo != "CONFIG":
-            monkeypatch.setenv(f"RATIFACT_{sufijo}", valor)
+    monkeypatch.delenv("RATIFACT_CONFIG")
     monkeypatch.setattr("shutil.which", lambda *_a, **_k: None)       # sin `claude`: no hay enlaces que exigir
     instalado = tmp_path / "site-packages" / "ratifact"       # instalación fija (no es la copia de trabajo)
     instalado.mkdir(parents=True)
@@ -100,15 +89,8 @@ def test_doctor_sin_pendientes_tras_el_upgrade_sale_con_0(vieja, entorno, capsys
     assert arbol(entorno["tmp"]) == antes
     assert f"Running from: fixed installation {instalado}" in salida
     assert f"Configuration: {vieja['nueva']} (from default)" in salida and "Keys in projects.json: English" in salida
+    assert "Ignored variables: none" in salida
     assert "new default (.ratifact/)" in salida and "Pending actions: none" in salida and codigo == 0, salida
-
-
-def test_doctor_avisa_si_la_variable_apunta_al_archivo_renombrado(vieja, capsys):
-    assert correr(vieja, capsys, aplicar=True)[0] == 0
-    codigo, salida = _doctor(vieja, capsys)
-    assert f"Configuration: {vieja['nueva']}" in salida
-    assert f"the CONFIG variable points to {vieja['config']}, which `ratifact upgrade` renamed" in salida
-    assert codigo == 1
 
 
 def test_deteccion_de_procesos_del_servidor():
@@ -134,7 +116,7 @@ def test_procesos_se_separan_por_configuracion(tmp_path):
 
 def test_update_project_escribe_integrations_en_una_entrada_inglesa(srv, proyecto, entorno):
     import json
-    config = Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"])
+    config = Path(entorno["env"]["RATIFACT_CONFIG"])
     datos = json.loads(config.read_text())
     datos["demo"] = {{"ruta": "path", "memoria": "memory", "escritura": "writable", "pruebas": "tests"}.get(k, k): v
                      for k, v in datos["demo"].items()}
@@ -149,11 +131,7 @@ def test_update_project_escribe_integrations_en_una_entrada_inglesa(srv, proyect
 def test_doctor_no_pide_upgrade_despues_de_registrar_un_proyecto_nuevo(vieja, entorno, capsys, monkeypatch, tmp_path):
     """Criterio 15: tras el upgrade, un proyecto nuevo nace en <base>/.ratifact/<p> y doctor no pide otro upgrade."""
     assert correr(vieja, capsys, aplicar=True)[0] == 0
-    for sufijo in ("CONFIG", "LOG", "BASE"):
-        valor = entorno["env"][f"MEMORIA_PROYECTOS_{sufijo}"]
-        monkeypatch.delenv(f"MEMORIA_PROYECTOS_{sufijo}")
-        if sufijo != "CONFIG":
-            monkeypatch.setenv(f"RATIFACT_{sufijo}", valor)
+    monkeypatch.delenv("RATIFACT_CONFIG")
     srv = recargar_servidor()
     from conftest import crear_repo
     salida = srv.register_project(name="nuevo", path=str(crear_repo(vieja["base"] / "nuevo" / "codigo")))

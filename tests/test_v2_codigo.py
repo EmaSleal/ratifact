@@ -13,19 +13,18 @@ from test_analizar_uso import _correr, _log_filas
 
 
 def _config(entorno) -> Path:
-    return Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"])
+    return Path(entorno["env"]["RATIFACT_CONFIG"])
 
 
 def _filas_log(entorno) -> list[dict]:
-    return [json.loads(l) for l in Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]).read_text().splitlines()]
+    return [json.loads(l) for l in Path(entorno["env"]["RATIFACT_LOG"]).read_text().splitlines()]
 
 
 # ───────────────────────── criterio 10: estados en español o inglés ─────────────────────────
 
 @pytest.mark.parametrize("en_curso,en_revision,fallida,integrada", [
-    ("en_curso", "en_revision", "fallida", "integrada"), ("in_progress", "in_review", "failed", "merged"),
-    ("EN_CURSO", " In_Review ", "Failed", "INTEGRADA")])
-def test_actualizar_tarea_acepta_los_dos_idiomas_y_guarda_ingles(srv, proyecto, en_curso, en_revision, fallida,
+    ("in_progress", "in_review", "failed", "merged"), ("IN_PROGRESS", " In_Review ", "Failed", "MERGED")])
+def test_actualizar_tarea_acepta_ingles_y_guarda_ingles(srv, proyecto, en_curso, en_revision, fallida,
                                                                  integrada):
     """update_task es la única herramienta que recibe un estado (las demás lo fijan por sí mismas)."""
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c")
@@ -37,23 +36,32 @@ def test_actualizar_tarea_acepta_los_dos_idiomas_y_guarda_ingles(srv, proyecto, 
         assert meta["status"] == guardado and f"· {guardado}\npaso {guardado}" in cuerpo
 
 
-@pytest.mark.parametrize("estado", ["devuelta", "changes_requested"])
-def test_devolver_por_estado_se_rechaza_en_los_dos_idiomas(srv, proyecto, estado):
+def test_devolver_por_estado_se_rechaza(srv, proyecto):
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c")
-    assert "request_changes" in srv.update_task(project="demo", id="T-001", status=estado)
+    assert "request_changes" in srv.update_task(project="demo", id="T-001", status="changes_requested")
 
 
-@pytest.mark.parametrize("estado", ["pendiente", "todo"])
-def test_en_revision_no_vuelve_a_todo_en_los_dos_idiomas(srv, proyecto, estado):
+def test_en_revision_no_vuelve_a_todo(srv, proyecto):
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c")
     srv.update_task(project="demo", id="T-001", status="in_review")
-    assert "request_changes" in srv.update_task(project="demo", id="T-001", status=estado)
+    assert "request_changes" in srv.update_task(project="demo", id="T-001", status="todo")
+
+
+@pytest.mark.parametrize("estado", ["pendiente", "en_curso", "en_revision", "devuelta", "fallida", "integrada",
+                                    "descartada"])
+def test_estados_en_espanol_se_rechazan_con_los_validos_en_ingles(srv, proyecto, estado):
+    srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c")
+    salida = srv.update_task(project="demo", id="T-001", status=estado)
+    assert salida.startswith(f"ERROR: Invalid status '{estado}'. Use: todo, in_progress, in_review, "
+                             "changes_requested, failed, merged, discarded")
+    assert "Spanish" not in salida and "1.1" not in salida
+    assert "status: todo" in next((proyecto["mem"] / "tasks").glob("T-001*.md")).read_text()
 
 
 def test_estado_desconocido_lista_los_validos(srv, proyecto):
     srv.create_task(project="demo", title="T", goal="o", acceptance_criteria="c")
     salida = srv.update_task(project="demo", id="T-001", status="hecha")
-    assert salida.startswith("ERROR: Invalid status 'hecha'. Use: todo, in_progress, in_review") and "en_curso" in salida
+    assert salida.startswith("ERROR: Invalid status 'hecha'. Use: todo, in_progress, in_review") and "en_curso" not in salida
 
 
 def test_en_curso_en_ingles_trae_la_guia_de_integraciones(srv, proyecto):
@@ -122,7 +130,7 @@ def _proyecto_en_ingles(entorno, **extra) -> dict:
 
 def test_claves_inglesas_de_projects_json(srv, proyecto, entorno):
     p = _proyecto_en_ingles(entorno)
-    assert srv.init_memory(project="ing").startswith("Memory initialized")
+    assert srv._inicializar_memoria("ing").startswith("Memory initialized")
     assert (p["mem"] / "schema.json").exists()
     srv.create_task(project="ing", title="T", goal="o", acceptance_criteria="c")
     assert "From the repository root: `make test`" in next((p["mem"] / "tasks").glob("T-*")).read_text()
@@ -132,7 +140,7 @@ def test_claves_inglesas_de_projects_json(srv, proyecto, entorno):
 
 def test_si_estan_las_dos_gana_la_inglesa(srv, proyecto, entorno):
     p = _proyecto_en_ingles(entorno, ruta="/no/existe", pruebas="viejo", escritura=["docs"])
-    srv.init_memory(project="ing")
+    srv._inicializar_memoria("ing")
     srv.create_task(project="ing", title="T", goal="o", acceptance_criteria="c")
     assert "`make test`" in next((p["mem"] / "tasks").glob("T-*")).read_text()
     assert not srv.create_document(project="ing", path=".project/x.md", content="x").startswith("ERROR")
@@ -170,7 +178,7 @@ def test_la_migracion_nunca_reescribe_projects_json(srv, proyecto_v1, entorno):
 def test_analizar_uso_higiene_y_arranque_con_memoria_v1_y_v2(srv, proyecto_v1, entorno, monkeypatch, capsys):
     """'demo' queda en v1 (nadie la abrió con el servidor nuevo); 'ing' es v2. Ambas aparecen en la higiene."""
     p = _proyecto_en_ingles(entorno)
-    srv.init_memory(project="ing")
+    srv._inicializar_memoria("ing")
     srv.add_pending(project="ing", topic="Abierto", context="c", kind="actionable", next="Resolver")
     srv.create_task(project="ing", title="T", goal="cubre P-001", acceptance_criteria="c", resolves="P-1")
     srv.update_task(project="ing", id="T-1", status="merged")
@@ -188,7 +196,7 @@ def test_analizar_uso_higiene_y_arranque_con_memoria_v1_y_v2(srv, proyecto_v1, e
     assert p["mem"].is_dir()
 
 
-# ───────────────────────── criterios 19–23: rutas v1 de la memoria ─────────────────────────
+# ───────────────────────── vistas protegidas y rutas sin alias v1 ─────────────────────────
 
 @pytest.fixture
 def con_registros(srv, proyecto):
@@ -196,32 +204,6 @@ def con_registros(srv, proyecto):
     srv.add_pending(project="demo", topic="Abierto", context="c", kind="actionable", next="Resolver")
     srv.log_session(project="demo", summary="hecho")
     return proyecto
-
-
-def test_leer_con_carpeta_v1_avisa_la_ruta_nueva(srv, con_registros):
-    real = next((con_registros["mem"] / "tasks").glob("T-001*")).name
-    salida = srv.read_document(project="demo", path=f".project/tareas/{real}", from_line=1, to_line=500)
-    assert salida.startswith(f"(→ .project/tasks/{real})\n---\nid: T-001")
-    assert srv.read_document(project="demo", path=f".project/tareas/{real}").startswith(
-        f"(→ .project/tasks/{real})\nTask file:")
-    hoy = dt.date.today().isoformat()
-    assert srv.read_document(project="demo", path=f".project/sesiones/{hoy}.md").startswith(
-        f"(→ .project/sessions/{hoy}.md)\n# Sessions {hoy}")
-    vista = srv.read_document(project="demo", path=".project/abiertas.md")
-    assert vista.startswith("(→ .project/OPEN.md)\n# Open items")
-    assert srv.read_document(project="demo", path=".project/acuerdos.md").startswith("(→ .project/DECISIONS.md)\n")
-
-
-def test_listar_con_carpeta_v1_avisa_en_una_linea_antes(srv, con_registros):
-    salida = srv.list_documents(project="demo", folder=".project/pendientes").splitlines()
-    assert salida[0] == "(→ .project/pending)" and salida[1] == "P-001 · open · Abierto"
-    assert srv.list_documents(project="demo", folder=".project/pending").splitlines()[0].startswith("P-001")
-
-
-def test_escribir_con_carpeta_v1_avisa(srv, con_registros):
-    salida = srv.create_document(project="demo", path=".project/tareas/notas.md", content="x")
-    assert salida.startswith("(→ .project/tasks/notas.md)\n.project/tasks/notas.md saved (create)")
-    assert (con_registros["mem"] / "tasks" / "notas.md").exists() and not (con_registros["mem"] / "tareas").exists()
 
 
 @pytest.mark.parametrize("vista", ["acuerdos.md", "abiertas.md", "DECISIONS.md", "OPEN.md"])
@@ -241,26 +223,13 @@ def test_fuera_de_project_no_se_traduce(srv, con_registros):
     assert salida.startswith("docs/pendientes/y.md saved") and (con_registros["repo"] / "docs/pendientes/y.md").exists()
 
 
-def test_carpeta_v1_y_v2_a_la_vez_es_error(srv, con_registros):
-    (con_registros["mem"] / "tareas").mkdir()
-    salida = srv.read_document(project="demo", path=".project/tareas/T-001.md")
-    assert salida.startswith("ERROR:") and "inconsistent" in salida and "both tareas (v1) and tasks (v2)" in salida
-    assert str(con_registros["mem"]) in salida
-    assert srv.list_documents(project="demo", folder=".project/tareas").startswith("ERROR:")
-
-
-def test_telemetria_y_analizar_uso_cuentan_los_alias(srv, con_registros, entorno, monkeypatch, capsys):
-    srv.read_document(project="demo", path=".project/acuerdos.md")
-    srv.list_documents(project="demo", folder=".project/tareas")
-    srv.list_documents(project="demo", folder=".project/tasks")
-    filas = [f for f in _filas_log(entorno) if f["herramienta"] in ("read_document", "list_documents")]
-    assert [f.get("alias_ruta") for f in filas] == [".project/DECISIONS.md", ".project/tasks", None]
-    _correr(monkeypatch, "--log", entorno["env"]["MEMORIA_PROYECTOS_LOG"])
+def test_report_sin_linea_de_alias_y_tolera_filas_antiguas_con_alias_ruta(srv, proyecto, entorno, monkeypatch, capsys):
+    log = _log_filas(entorno["tmp"] / "log" / "uso.jsonl", [
+        {"herramienta": "read_document", "resp_chars": 40, "ruta": ".project/acuerdos.md",
+         "alias_ruta": ".project/DECISIONS.md"},
+        {"herramienta": "list_documents", "resp_chars": 40, "carpeta": ".project"},
+    ])
+    _correr(monkeypatch, "--log", str(log))
     salida = capsys.readouterr().out
-    assert "- v1 paths translated (alias, removed in 1.1): \n  demo: 2 uses · " in salida
-
-
-def test_sin_alias_analizar_uso_dice_ninguna(srv, proyecto, entorno, monkeypatch, capsys):
-    srv.list_documents(project="demo", folder=".project")
-    _correr(monkeypatch, "--log", entorno["env"]["MEMORIA_PROYECTOS_LOG"])
-    assert "- v1 paths translated (alias, removed in 1.1): none" in capsys.readouterr().out
+    assert "v1 paths translated" not in salida
+    assert "read_document" in salida

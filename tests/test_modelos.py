@@ -10,7 +10,7 @@ from test_upgrade import hogar  # noqa: F401  (fixture: HOME temporal para docto
 
 
 def _config(entorno) -> Path:
-    return Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"])
+    return Path(entorno["env"]["RATIFACT_CONFIG"])
 
 
 def _settings(entorno, contenido) -> Path:

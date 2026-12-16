@@ -22,6 +22,7 @@ POLITICAS = ("required", "suggested", "off")
 POLITICAS_TAREA = ("required", "off")
 DEFECTO = "required"
 HEREDAR = "inherit"
+CLIENTES_MODELOS = frozenset({"claude-code"})   # ADR-067: única tabla de clientes que aplican modelos por rol
 
 
 # ───────────────────────── política efectiva ─────────────────────────
@@ -62,6 +63,15 @@ def efectiva(entrada: dict, tarea: dict | None = None, config: Path | None = Non
     return politica, origen, avisos
 
 
+ESTRUCTURA_ENCARGO = (
+    "Every brief to a worker starts with an intent block of 2 to 4 lines (what the task seeks and what for, from the "
+    "Goal); paths, commands and prohibitions come after. Cite each applicable decision with its rule, never only its "
+    "identifier (one or two lines of what it requires). Before sending a brief, check it against the spec: it adds no "
+    "hints, preferences or defaults that decide something the spec leaves open; list what is undecided as an open "
+    "question for the worker to report. Tell the worker that if the spec or the brief contradicts the intent or an "
+    "applicable decision, it must stop and report instead of following the letter.")
+
+
 def _modelo(rol: str, efectivos: dict) -> str:
     return efectivos[rol][0] if rol in efectivos else "session model"
 
@@ -84,9 +94,12 @@ def bloque(entrada: dict, tarea: dict | None = None) -> str:
                   "It also reports the structural findings of the diff according to the Verify section of /run-task; "
                   "it does not fail the task for them unless an acceptance criterion requires it.",
                   "- Every brief carries the full task spec (criteria, amendments, out of scope), not a summary.",
+                  f"- {ESTRUCTURA_ENCARGO}",
                   "- If the verify model is not available (usage limit or API error), re-run the verification in a "
                   "new verify worker with another available model other than the writer's, declare its role/model in "
-                  "Workers and give the reason in the note. Verification is never skipped.",
+                  "Workers and give the reason in the note. Verification is never skipped; if your client cannot "
+                  "choose a model per role, still run verify on the session model and declare "
+                  "`skipped: backup-verify — note: <why>` in Workers.",
                   "- Before update_task(in_review) you review the complete diff yourself.",
                   "- If a writer fails verification twice, you take over the implementation and declare it as "
                   "`escalated: write`.",
@@ -97,19 +110,41 @@ def bloque(entrada: dict, tarea: dict | None = None) -> str:
                   f"({m['explore']}), implementation to write workers ({m['write']}) and verification to a verify "
                   f"worker that did not see the implementation ({m['verify']}); the verify worker may also report structural "
                   f"findings of the diff (Verify section of /run-task), without failing the task for them. Report `Workers: <role>/<model>×<n>, "
-                  "…`, or `Workers: none — reason: <why>` if you did not delegate."]
+                  "…`, or `Workers: none — reason: <why>` if you did not delegate. "
+                  + ESTRUCTURA_ENCARGO]
     lineas += [f"⚠ {a}" for a in avisos]
     return "\n".join(lineas)
 
 
+def nombre_cliente(cliente: str) -> str:
+    """Nombre del cliente MCP sin versión (`claude-code/2.1.340` → `claude-code`)."""
+    return (cliente or "").split("/", 1)[0].strip()
+
+
+def cliente_aplica_modelos(cliente: str) -> bool:
+    """Si el cliente está en la tabla de clientes que aplican modelos por rol (ADR-067)."""
+    return nombre_cliente(cliente) in CLIENTES_MODELOS
+
+
+def routing_aplica_modelos(texto: str) -> bool:
+    """Si el `routing:` corresponde a modelos aplicados (ADR-067): falso con `models=client-default` o si `client=`
+    (o su ausencia, `unknown`) no está en CLIENTES_MODELOS."""
+    if not texto or re.search(r"(?:^|\s)models=client-default(?:\s|$)", texto):
+        return False
+    return cliente_aplica_modelos(cliente_de_routing(texto))
+
+
 def routing(entrada: dict, tarea: dict | None = None, cliente: str = "unknown") -> str:
-    """Valor del campo `routing:` del frontmatter (ADR-036 §6): modelos efectivos y política de esta ejecución, más el
-    build del servidor y la hora de la transición (ADR-037 §3) y el cliente MCP (ADR-041 §4, siempre al final)."""
-    efectivos, _ = modelos.efectivos(entrada)
+    """Valor del campo `routing:` del frontmatter (ADR-036 §6, ADR-067): modelos efectivos si el cliente está en
+    CLIENTES_MODELOS, si no `models=client-default`; más política, build del servidor, hora y cliente MCP al final."""
     politica, _, _ = efectiva(entrada, tarea)
-    roles = ",".join(f"{r}={efectivos[r][0] if r in efectivos else 'session'}" for r in modelos.ROLES)
+    if cliente_aplica_modelos(cliente):
+        efectivos, _ = modelos.efectivos(entrada)
+        modelos_ = ",".join(f"{r}={efectivos[r][0] if r in efectivos else 'session'}" for r in modelos.ROLES)
+    else:
+        modelos_ = "models=client-default"
     from ratifact import build
-    return f"{roles} · delegation={politica} · build={build.build_id()} · at={build.marca_tiempo()} · client={cliente}"
+    return f"{modelos_} · delegation={politica} · build={build.build_id()} · at={build.marca_tiempo()} · client={cliente}"
 
 
 def politica_de_routing(texto: str) -> str | None:

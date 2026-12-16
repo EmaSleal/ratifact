@@ -199,8 +199,8 @@ def _migrar_1_a_2(mem: Path) -> list[str]:
             else:
                 informe.otros_archivos.append(f"{nuevo}/{p.name}")
     _regenerar_vistas_en(mem)
-    for vista in VISTAS_V1:
-        if _versionado(mem, vista):
-            _git(mem, "rm", "-q", "--", vista)
-        (mem / vista).unlink(missing_ok=True)
+    for viejo in (*VISTAS_V1, "esquema.json"):
+        if _versionado(mem, viejo):
+            _git(mem, "rm", "-q", "--", viejo)
+        (mem / viejo).unlink(missing_ok=True)
     return informe.lineas()

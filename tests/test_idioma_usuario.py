@@ -1,5 +1,5 @@
 """T-023 (P-035, amendment 1): la regla de idioma del usuario es una constante única y aparece en los lugares
-obligatorios: instructions del servidor, skill run-task, read_task y update_task(in_progress)."""
+obligatorios: instructions del servidor, skill run-task, el resumen de tarea y update_task(in_progress)."""
 from __future__ import annotations
 
 import json
@@ -42,11 +42,11 @@ def _con_idioma(proyecto, codigo):
     ruta.write_text(json.dumps(datos))
 
 
-def test_read_task_trae_idioma_y_regla_corta_e_in_progress_la_completa(srv, proyecto):
+def test_resumen_de_tarea_trae_idioma_y_regla_corta_e_in_progress_la_completa(srv, proyecto):
     from ratifact import idioma
     _con_idioma(proyecto, "es")
     srv.create_task(project="demo", title="Algo", goal="o", acceptance_criteria="c")
-    leida = srv.read_task(project="demo", id="T-001")
+    leida = srv.read_document(project="demo", path="T-001")
     en_curso = srv.update_task(project="demo", id="T-001", status="in_progress")
     assert idioma.linea_contenido("es") in leida and idioma.REGLA_IDIOMA_CORTA in leida
     assert idioma.REGLA_IDIOMA not in leida and len(idioma.REGLA_IDIOMA_CORTA) <= 250
@@ -61,7 +61,7 @@ def test_skill_pide_encargos_autosuficientes_sin_llamadas_a_ratifact():
 
 def test_plantilla_de_agentes_dice_que_el_trabajador_no_llama_a_ratifact():
     from ratifact.plantillas import PLANTILLA_AGENTES, PLANTILLA_AGENTES_V2
-    assert "A worker delegated by `/run-task` does not call `get_context` or `read_task`" in PLANTILLA_AGENTES
+    assert "A worker delegated by `/run-task` does not call `get_context` or `read_document` on the task" in PLANTILLA_AGENTES
     assert PLANTILLA_AGENTES.startswith(PLANTILLA_AGENTES_V2) and PLANTILLA_AGENTES != PLANTILLA_AGENTES_V2
 
 

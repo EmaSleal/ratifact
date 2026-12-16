@@ -10,7 +10,7 @@ from ratifact.herramientas import pendientes_sesiones
 def test_alta_crea_memoria_con_repo_propio_e_instrucciones(srv, proyecto, entorno):
     assert (proyecto["mem"] / ".git").exists()
     assert "memoria: inicializar memoria" in log_git(proyecto["mem"])
-    config = json.loads(Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"]).read_text())
+    config = json.loads(Path(entorno["env"]["RATIFACT_CONFIG"]).read_text())
     assert config["demo"]["memory"] == str(proyecto["mem"])
     instr = srv.project_instructions(project="demo")
     assert "project: demo" in instr and 'get_context("demo")' in instr
@@ -50,7 +50,7 @@ def test_memoria_dentro_del_repo_mensaje_de_alta_distinto_de_actualizar(srv, ent
 
 def test_config_heredada_con_memoria_interna_avisa_como_migrar(srv, entorno):
     repo = crear_repo(entorno["base"] / "viejo")
-    Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"]).write_text(json.dumps(
+    Path(entorno["env"]["RATIFACT_CONFIG"]).write_text(json.dumps(
         {"viejo": {"ruta": str(repo), "memoria": str(repo / ".project")}}))
     salida = srv.add_pending(project="viejo", topic="t", context="c", kind="actionable", next="hacer")
     assert salida.startswith("ERROR:") and ".ratifact/viejo" in salida
@@ -60,8 +60,8 @@ def test_config_heredada_con_memoria_interna_avisa_como_migrar(srv, entorno):
 def test_sin_clave_memoria_usa_ratifact_por_defecto(srv, entorno):
     """T-012 (criterio 15): la ruta por defecto de una memoria nueva es <base>/.ratifact/<nombre>."""
     repo = crear_repo(entorno["base"] / "legado")
-    Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"]).write_text(json.dumps({"legado": {"ruta": str(repo)}}))
-    srv.init_memory(project="legado")
+    Path(entorno["env"]["RATIFACT_CONFIG"]).write_text(json.dumps({"legado": {"ruta": str(repo)}}))
+    srv._inicializar_memoria("legado")
     assert (entorno["base"] / ".ratifact" / "legado" / ".git").exists() and not (repo / ".project").exists()
     assert not (entorno["base"] / ".memorias" / "legado").exists()
 
@@ -70,16 +70,16 @@ def test_sin_clave_memoria_la_vieja_en_memorias_se_sigue_encontrando(srv, entorn
     """Un proyecto sin ruta de memoria explícita cuya memoria ya existe en <base>/.memorias/<p> se sigue usando ahí
     hasta que `ratifact upgrade` la mueve; no se crea otra en .ratifact/."""
     repo = crear_repo(entorno["base"] / "legado")
-    Path(entorno["env"]["MEMORIA_PROYECTOS_CONFIG"]).write_text(json.dumps({"legado": {"ruta": str(repo)}}))
+    Path(entorno["env"]["RATIFACT_CONFIG"]).write_text(json.dumps({"legado": {"ruta": str(repo)}}))
     vieja = entorno["base"] / ".memorias" / "legado"
     vieja.mkdir(parents=True)
-    srv.init_memory(project="legado")
+    srv._inicializar_memoria("legado")
     assert "P-001 recorded" in srv.add_pending(project="legado", topic="t", context="c", kind="actionable", next="hacer")
     assert list((vieja / "pending").glob("P-001-*.md")) and not (entorno["base"] / ".ratifact" / "legado").exists()
 
 
 def test_inicializar_es_idempotente(srv, proyecto):
-    assert not srv.init_memory(project="demo").startswith("ERROR")
+    assert not srv._inicializar_memoria("demo").startswith("ERROR")
     assert "memory ready" in srv.list_projects()
 
 
@@ -87,7 +87,7 @@ def test_telemetria_registra_y_clasifica_errores(srv, proyecto, entorno):
     srv.get_context(project="demo")
     srv.accept_decision(project="demo", id="ADR-404", user_quote="ok")    # rechazo de validación
     srv.read_document(project="demo", path="docs/vision.md")
-    filas = [json.loads(l) for l in Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]).read_text().splitlines()]
+    filas = [json.loads(l) for l in Path(entorno["env"]["RATIFACT_LOG"]).read_text().splitlines()]
     ultimas = {f["herramienta"]: f for f in filas}
     assert ultimas["get_context"]["error"] is False and ultimas["get_context"]["resp_chars"] > 0
     assert ultimas["accept_decision"]["tipo_error"] == "validacion"
@@ -101,13 +101,13 @@ def test_falla_inesperada_se_registra_como_interna(srv, proyecto, entorno, monke
     monkeypatch.setattr(pendientes_sesiones, "_regenerar_vistas", rota)
     salida = srv.add_pending(project="demo", topic="t", context="c", kind="actionable", next="hacer")
     assert salida.startswith("ERROR (internal): OSError")
-    fila = json.loads(Path(entorno["env"]["MEMORIA_PROYECTOS_LOG"]).read_text().splitlines()[-1])
+    fila = json.loads(Path(entorno["env"]["RATIFACT_LOG"]).read_text().splitlines()[-1])
     assert fila["tipo_error"] == "interno"
 
 
 def test_sin_nombres_de_proyecto_fijos_en_el_codigo():
     """Regresión: 'game' como valor por defecto hizo que 'inicio' cargara otro proyecto."""
-    codigo = "\n".join(p.read_text() for p in [RAIZ_REPO / "servidor.py", *sorted((RAIZ_REPO / "ratifact").rglob("*.py"))])
+    codigo = "\n".join(p.read_text() for p in sorted((RAIZ_REPO / "ratifact").rglob("*.py")))
     sin_docstring = codigo.split('"""', 2)[2]
     assert "game" not in sin_docstring
     assert not re.search(r'proyecto: str = "[^"]+"', sin_docstring)
@@ -119,7 +119,7 @@ def test_instrucciones_cubren_codex(srv, proyecto):
     salida = srv.project_instructions(project="demo")
     assert "ratifact install --apply" in salida and "the whole folder for Codex" in salida     # T-013
     assert "$run-task T-NNN" in salida and "/tarea" not in salida
-    raiz = srv.Path(srv.__file__).parent
+    raiz = RAIZ_REPO
     for nombre in ("run-task",):
         skill = raiz / "skills" / nombre / "SKILL.md"
         assert skill.is_file() and not skill.is_symlink()                   # Codex no sigue SKILL.md enlazados

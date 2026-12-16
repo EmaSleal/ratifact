@@ -3,11 +3,18 @@
 A local [MCP](https://modelcontextprotocol.io) server that turns each repository into the persistent memory of its
 project. Decisions (ADRs), open items, code tasks and session logs live as Markdown files in a git repository of their
 own, outside the code repository, so no branch or checkout ever changes them. Any MCP client (Claude Desktop, Claude
-Code, Pi, Codex) reads and writes the same memory through 29 tools. A full `/run-task` run (`$run-task` in Codex) is
+Code, Pi, Codex) reads and writes the same memory through 27 tools. A full `/run-task` run (`$run-task` in Codex) is
 validated with Codex CLI; see [Known limitations on Codex](#known-limitations-on-codex).
 
 - **Decisions are ratified, not assumed.** Every decision is recorded as `proposed`; it only becomes `accepted` through
-  `accept_decision`, with the user's literal words, and the client asks the user to approve that call.
+  `accept_decision`, with the user's literal words, and the client asks the user to approve that call. Several proposals
+  can be accepted in one call (all or nothing), and `propose_decision(..., supersedes=...)` replaces an accepted decision
+  atomically when its replacement is accepted.
+- **Project objectives stay measurable and user-authored.** Each project can keep up to 5 active objectives in
+  `.project/objectives/` (`OBJ-NNN`), recorded with `add_objective` only with the user's literal words and a concrete
+  metric, and closed as `achieved` or `dropped` with `close_objective`. Active objectives appear in `get_context`
+  before open items, and tasks can link to an active objective via `create_task(..., objective="OBJ-NNN")` (shown next
+  to the goal when the task is read with `read_document`).
 - **Tasks travel from the chat to the coding agent.** A change agreed in a chat is recorded with `create_task`; the
   coding agent runs it with `/run-task T-NNN` (`$run-task T-NNN` in Codex), on its own branch, and leaves the result
   for review.
@@ -15,6 +22,12 @@ validated with Codex CLI; see [Known limitations on Codex](#known-limitations-on
   records; nothing is deleted, only changes status.
 
 Linux and macOS (Windows through WSL). Python 3.10 or newer. Spanish documentation: [LEEME.md](https://github.com/EmaSleal/ratifact/blob/main/LEEME.md).
+
+## Supported platforms
+
+Linux, macOS and Windows through WSL (install ratifact inside WSL, with the repositories on the WSL filesystem, not
+under `/mnt/c`). Native Windows is not supported yet: on native Windows `ratifact` stops with a message that points
+to WSL (`--help` and `--version` still work). Python 3.10 or newer.
 
 ## Install
 
@@ -78,7 +91,7 @@ documentation for macOS and Linux (Windows is not covered).
 - Codex: `~/.codex/skills/run-task` and `~/.agents/skills/run-task` (the whole folder: Codex does not follow a linked
   `SKILL.md`)
 
-In the repository, `/run-task T-001` (Codex: `$run-task T-001`) reads the task with `read_task`, creates its branch
+In the repository, `/run-task T-001` (Codex: `$run-task T-001`) reads the task with `read_document`, creates its branch
 from main, implements it, runs the project's tests and leaves the task `in_review` (or `failed`) with the result. The
 `run-task` skill is linked into Claude Code, Pi and Codex by `ratifact install --apply`. A link that exists as a real file or folder is never replaced: the
 plan says to remove it by hand. The links point inside the installed package; if a reinstall moves it (for example
@@ -141,8 +154,10 @@ check. Disabling the sandbox is not recommended as a general setup.
 A project whose tests use Docker or Testcontainers also needs access to the Docker socket. Allowing it amounts to full
 control over the Docker daemon. That combination with the sandbox on has not been checked by this project.
 
-**Models per role.** The models in `settings.json` are a single value for all clients, and a client that does not
-offer them runs the roles on the session's model. See [Model routing](#model-routing).
+**Models per role.** Per-client model configuration does not exist yet: the models in `settings.json` are a single
+value for all clients, and Codex runs the roles on the session's model. `update_task(..., "in_progress")` records
+`models=client-default` in `routing:`, and backup verification on another model is declared unavailable in `Workers:`
+with `skipped: backup-verify — note: <why>`. See [Model routing](#model-routing).
 
 ## Commands
 
@@ -152,7 +167,7 @@ offer them runs the roles on the session's model. See [Model routing](#model-rou
 | `ratifact install [--apply] [--client NAME]` | Configures the MCP clients and links /run-task (plan unless `--apply`). |
 | `ratifact doctor` | Read-only diagnosis: version and where it runs from, configuration, each project's code, memory, schema and git status, integrations, its configured `main_branch` and `size_baseline` (per repository in multi-repo projects) and whether the baseline file exists on the main branch (information only: no pending action, no exit code change), the state of each client (configured with ratifact / old configuration / not configured / not found), the build id, whether a local source is newer than the installation, the running `ratifact serve` processes that started before it (see [Version drift](#version-drift)), Claude Code temporary-space usage (folder and the rule that chose it: `RATIFACT_CLAUDE_CODE_TEMP`, `CLAUDE_CODE_TMPDIR`, `TMPDIR` on Linux, or `/tmp/claude-<uid>/`; a missing folder is reported with the rule used; file names that look like data dumps or env files raise a warning, certificate and key names are only listed, names are a hint and never a guarantee, and a walk cut short shows sizes as "at least" and counts as a warning), and pending actions. Exit code 1 if something is pending. |
 | `ratifact upgrade [--apply]` | One-time upgrade from memoria-proyectos (below). |
-| `ratifact report [--days N] [--project P] [--log PATH]` | Usage summary from the local telemetry log (`~/.local/state/ratifact/uso.jsonl`: tool, size, duration and error of each call — never content). |
+| `ratifact report [--days N] [--project P] [--log PATH]` | Usage summary from the local telemetry log (`~/.local/state/ratifact/uso.jsonl`: tool, size, duration and error of each call — never content). It also includes a read-only per-project task flow section computed from each memory's git history: median and mean time per status (`todo`, `in_progress`, `in_review`, `changes_requested`), rework proportion, current work in progress, and an informative `longest wait` mark on the status with the highest median. |
 | `ratifact --version` | Installed version. |
 
 ## Integrations
@@ -184,11 +199,15 @@ project's entry of `projects.json`; they win role by role and the other roles in
 `models="write=inherit"` removes the project's exception for that role. Unknown roles and empty values are rejected
 with the list of valid roles. Model names are free text for your client (aliases or full ids).
 
-The models in `settings.json` are a single value for all clients. In a client that does not offer those models (for
-example Codex, when they are another client's aliases), the roles run on the session's model. A task records two
-different things: its `routing` field stores what was requested, and the Workers line stores what was actually used.
-When all roles run on the same model there is no verification on a different model, so the backup verification on
-another model is not met; on Codex that was the observed case. ratifact does not warn about this at run time.
+Per-client model configuration does not exist yet: the models in `settings.json` are a single value for all clients.
+ratifact keeps a single table of clients that apply per-role models (currently only Claude Code). On a client in that
+table, `routing` records the effective per-role models (`explore=…,write=…,verify=…`); on any other client (Codex,
+Antigravity, Pi, Claude Desktop, or `unknown`), the roles run on the session's model, `routing` records
+`models=client-default` instead of claiming unapplied models, and the Workers line records what actually ran. Because
+all roles share the session's model on those clients, backup verification on another model is unavailable and is
+declared in Workers as `skipped: backup-verify — note: <why>` (required note; on a client in the table, using
+`skipped: backup-verify` triggers a warning because that client can verify on another model). Existing tasks are never
+rewritten.
 
 When at least one role is set, `update_task(..., "in_progress")` adds a "Model routing" block (each role, its model
 and whether it comes from `global` or `project`): it is your explicit request to set that model when the agent
@@ -223,8 +242,9 @@ invalid value is treated as off and `ratifact doctor` reports it). With it off, 
   second line. A task whose windows add up to more than 8 hours carries a `long window` warning (it may include other
   work of the same session); it is shown and counted. Only tasks whose result has a
   valid `Workers` line enter the averages; a task without one (for example, still in progress) is listed with its
-  figures but counts in neither group. A task with no data (another
-  client, or transcripts already deleted) shows `no data`; an `ambiguous` task is left out of the summaries.
+  figures but counts in neither group. A task with no data (transcripts already deleted) shows `no data`; an
+  `ambiguous` task is left out of the summaries. Tasks with `models=client-default` (and older tasks whose `client=` is
+  outside the per-role model table) are grouped under `models not applied` and excluded from per-model token usage.
 - It only covers Claude Code; transcripts are deleted by Claude Code after its retention period, so old tasks lose
   their data. The breakdown is per model, not per role.
 
@@ -240,14 +260,14 @@ task that touches security, is cross-cutting, or depends on diagnosing a cause t
 - `required`: `update_task(..., "in_progress")` returns an imperative "Delegation" block — the main session
   orchestrates and does not write the code; exploration in an explore worker, implementation in write workers,
   verification in a verify worker that did not see the implementation, each with its role's model (or the session's);
-  briefs carry the full spec; the orchestrator reviews the complete diff before `in_review`; after two failed
+  briefs carry the full spec, start with the task's intent, state each applicable decision's rule, add no defaults the spec leaves open, and tell the worker to stop and report on contradictions; the orchestrator reviews the complete diff before `in_review`; after two failed
   verifications the orchestrator takes over and declares `escalated: write`.
 - `suggested`: the block is a suggestion. `off`: no delegation block.
 - The result carries its own line, separate from `Integrations used:` (which lists integrations only, never role
   names): `Workers: explore/haiku×1, write/sonnet×2, verify/sonnet×1` (plus `escalated: write`), or
   `Workers: none — reason: <why>`. With `required`, `update_task(..., "in_review")` without a valid `Workers:` line
   still changes the status but answers with a warning.
-- Extended format: `Workers: <role>/<model>×<n>, …[, rework: <role>×<n>, …][, escalated: <role>][, skipped: explore][ — note: <free text>]`.
+- Extended format: `Workers: <role>/<model>×<n>, …[, rework: <role>×<n>, …][, escalated: <role>][, skipped: explore][, skipped: backup-verify][ — note: <free text>]`.
   `<role>/<model>×<n>` counts initial briefs only, even with several workers of the same role in parallel (two parallel
   writers are `Workers: write/sonnet×2`); `rework: <role>×<n>` counts re-sends of that role caused by a defect found by
   the verifier or by the orchestrator's diff review (the role must appear among the workers, n ≥ 1). A note starts at
@@ -262,14 +282,20 @@ task that touches security, is cross-cutting, or depends on diagnosing a cause t
   note, or together with an explore worker, the line is invalid; write and verify can never be skipped). If the verify
   model is not available (usage limit or API error), the verification is re-run in a new verify worker with another
   available model other than the writer's, listed in `Workers:` with its own role/model and the reason in the note; it
-  is never skipped. With `required`, a valid line with neither an explore worker nor `skipped: explore` gets a soft
-  warning on `in_review`.
+  is never skipped. On clients outside the per-role model table (`models=client-default`), verification still runs on
+  the session's model and unavailable backup verification is declared with `skipped: backup-verify — note: <why>` (note
+  required; on a client in the table, `skipped: backup-verify` triggers a soft warning on `in_review`). With
+  `required`, a valid line with neither an explore worker nor `skipped: explore` gets a soft warning on `in_review`.
 - Fixing a line without duplicating: if the warning says the line is invalid it proposes a corrected one when it can
   derive it; sending only that line with `update_task(..., "in_review")` replaces the `Workers:` line of the latest
   result block (or appends it there) instead of creating a new block.
 - Audit: `in_progress` records `routing: explore=<m>,write=<m>,verify=<m> · delegation=<policy> · build=<build> ·
-  at=<ISO 8601 time, to the minute>` in the task's frontmatter (`session` for a role without a model; overwritten on
-  re-runs; `build=` and `at=` are written on newer tasks — older tasks keep the shorter form and are still read). `ratifact
+  at=<ISO 8601 time, to the minute>` in the task's frontmatter for clients that apply per-role models (`session` for a
+  role without a model; overwritten on re-runs; `build=` and `at=` are written on newer tasks — older tasks keep the
+  shorter form and are still read), or `routing: models=client-default · delegation=<policy> · build=<build> · at=<time>`
+  for any other client (including `unknown`). `ratifact report` groups tasks with `models=client-default` (and older
+  tasks whose `client=` is not in the per-role model table) under `models not applied` and excludes them from per-build
+  and per-model comparisons without rewriting existing tasks. `ratifact
   report` takes the period from `at=` when present (`updated` otherwise). `ratifact report` measures compliance
   per project (required tasks with real workers, escalations) and compares delegated and non-delegated tasks in
   reviews and in_progress → in_review duration; tasks without `routing:` are counted apart.
@@ -315,9 +341,9 @@ What reveals a drift:
   Only a process with that record counts as a server: the wrapper through which Claude Desktop on Linux launches the
   MCP (its parent, also `ratifact serve` on the command line, without a record) is shown inside its server's entry
   ("wrapper <pid>, <client>"), and any other process without a record is listed apart as "Unregistered processes" and
-  not counted. doctor also warns when it runs on native Windows (not supported: install ratifact inside WSL2,
-  with the repositories on the WSL filesystem, not under `/mnt/c`), notes when it runs inside WSL, and warns about a
-  registered repository under `/mnt/` (slow, with git differences).
+  not counted. On native Windows the CLI stops with the platform message before running any
+  subcommand, so doctor never runs there; inside WSL doctor notes it, and it warns about a registered repository
+  under `/mnt/` (slow, with git differences).
 - The server's own check works the same way: a changed fingerprint is confirmed by the content hash once, so a
   reinstall with identical code does not trigger the warning or the `in_progress` refusal.
 
@@ -341,10 +367,12 @@ permissions `mcp__memoria-proyectos__<tool>` → `mcp__ratifact__<tool>` in `~/.
 `.claude/settings.json` of each registered project, moves Codex per-tool approval tables to the new key, and rewrites
 the generated `CLAUDE.md`/`AGENTS.md` block (only that exact text, from v1 or from the previous release; a block edited by hand is listed, not touched). It lists what it cannot change: Claude Desktop
 keeps tool approvals per server name, so mark `propose_decision`, `add_pending`, `create_task`, `create_document`,
-`register_project`, `accept_decision` and `accept_decisions` as *requires approval* again. If the default
-configuration does not exist but a server still runs with `MEMORIA_PROYECTOS_CONFIG`, `doctor` and `upgrade` print
-the exact command (`RATIFACT_CONFIG=<path> ratifact upgrade`). The `MEMORIA_PROYECTOS_*` variables keep working with
-a deprecation notice until 1.1. Details: [docs/upgrade-v1.md](https://github.com/EmaSleal/ratifact/blob/main/docs/upgrade-v1.md).
+`register_project` and `accept_decision` as *requires approval* again. If the default
+configuration (`~/.config/ratifact/projects.json`) does not exist but a server still runs with
+`MEMORIA_PROYECTOS_CONFIG`, `doctor` and `upgrade` print the exact command
+(`RATIFACT_CONFIG=<path> ratifact upgrade`). Only the `RATIFACT_*` environment variables are read; any leftover
+`MEMORIA_PROYECTOS_*` variable is ignored with a warning on stderr and flagged by `ratifact doctor`. Details:
+[docs/upgrade-v1.md](https://github.com/EmaSleal/ratifact/blob/main/docs/upgrade-v1.md).
 
 ## Development
 

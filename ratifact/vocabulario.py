@@ -1,11 +1,12 @@
 """Vocabulario del esquema v2 de la memoria (docs/v1-english-naming.md §5, §6 y addendum 2026-10-18): carpetas,
 vistas, estados y claves en inglés, con su equivalente v1 en español. Lo usan la migración v1 → v2 y los parámetros
-de estado de las herramientas, que durante la transición aceptan ambos idiomas (ADR-028) y guardan siempre inglés."""
+de estado de las herramientas, que solo aceptan inglés (los nombres en español de ESTADOS_V1 solo se leen de datos viejos)."""
 from __future__ import annotations
 
 # carpetas de registros: v1 → v2
 CARPETAS_V1 = {"decisiones": "decisions", "pendientes": "pending", "sesiones": "sessions", "tareas": "tasks"}
 DECISIONES, PENDIENTES, SESIONES, TAREAS = CARPETAS_V1.values()
+OBJETIVOS = "objectives"   # nace en v2 (ADR-065): fuera de CARPETAS_V1 para que no se pre-cree ni migre
 
 # vistas generadas: v1 → v2
 VISTAS_V1 = {"acuerdos.md": "DECISIONS.md", "abiertas.md": "OPEN.md"}
@@ -32,21 +33,18 @@ TIPO_DE_CARPETA_V1 = {"decisiones": "decision", "pendientes": "pendiente", "tare
 
 
 def _normalizar_estado(tipo: str, valor: str) -> str:
-    """Estado recibido en un parámetro, en español (v1) o inglés (v2), → inglés. "en_curso" y "in_progress" →
-    "in_progress". Valor desconocido → ErrorMemoria con los válidos."""
-    from ratifact.config import ErrorMemoria     # aquí y no arriba: config importa este módulo (alias de rutas)
+    """Estado recibido en un parámetro (solo inglés; mayúsculas y espacios se toleran) → inglés. Valor desconocido,
+    incluidos los nombres v1 en español → ErrorMemoria con los válidos."""
+    from ratifact.config import ErrorMemoria     # aquí y no arriba: config importa este módulo (VISTAS_V1)
     v = valor.strip().lower()
     if v in ESTADOS[tipo]:
         return v
-    if v in ESTADOS_V1[tipo]:
-        return ESTADOS_V1[tipo][v]
-    raise ErrorMemoria(f"Invalid status '{valor}'. Use: {', '.join(ESTADOS[tipo])} "
-                       f"(Spanish names still accepted until 1.1: {', '.join(ESTADOS_V1[tipo])})")
+    raise ErrorMemoria(f"Invalid status '{valor}'. Use: {', '.join(ESTADOS[tipo])}")
 
 
 # ───────────────────────── contrato v1 (T-011, docs/v1-english-naming.md §3, §4 y addenda) ─────────────────────────
-# Herramientas: nombre en español (contrato v0) → nombre en inglés. Lo usan analizar_uso (agrega el historial de
-# telemetría por herramienta) y la prueba de contrato. amend_task y read_task nacen en inglés (sin predecesor).
+# Herramientas: nombre en español (contrato v0) → nombre en inglés. Lo usan `ratifact report` (agrega el historial de
+# telemetría por herramienta) y la prueba de contrato. amend_task nace en inglés (sin predecesor).
 HERRAMIENTAS_V0 = {
     "listar_proyectos": "list_projects", "obtener_contexto": "get_context", "registrar_proyecto": "register_project",
     "inicializar_memoria": "init_memory", "instrucciones_proyecto": "project_instructions",
@@ -60,7 +58,7 @@ HERRAMIENTAS_V0 = {
     "registrar_tarea": "create_task", "actualizar_tarea": "update_task", "devolver_tarea": "request_changes",
     "listar_tareas": "list_tasks", "configurar_pruebas": "update_project",   # configurar_pruebas: eliminada (T-005)
 }
-HERRAMIENTAS_NUEVAS = ("amend_task", "read_task", "classify_pending")
+HERRAMIENTAS_NUEVAS = ("amend_task", "classify_pending", "add_objective", "close_objective")
 PROMPTS_V0 = {"inicio": "start", "cierre": "close"}
 
 # Parámetros: español → inglés (§4 y addendum 2026-10-18). decision, id, ids y commit no cambian.
@@ -77,6 +75,3 @@ PARAMETROS_V0 = {
     "incluir_cerradas": "include_closed", "comando": "command", "nombre": "name", "memoria": "memory",
     "pruebas": "tests", "resuelve": "resolves", "integraciones": "integrations", "redetectar": "redetect",
 }
-
-# Modos de update_document: los valores v0 se aceptan hasta 1.1.
-MODOS_V0 = {"reemplazar": "replace", "anexar": "append"}

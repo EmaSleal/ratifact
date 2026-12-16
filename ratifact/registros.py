@@ -225,6 +225,8 @@ def _vistas_en(mem: Path) -> dict[Path, str]:
         linea = f"- **{m.get('id')}** {m.get('title')} — {m.get('summary', '')} ({m.get('date')}) → `{DECISIONES}/{p.name}`"
         if m.get("status") == "superseded":
             linea += f" · superseded by {_normalizar_id(m.get('superseded_by', '?'))}"
+        if m.get("supersedes"):
+            linea += f" · supersedes {_normalizar_id(m['supersedes'])}"
         grupos.setdefault(m.get("status", "proposed"), []).append(linea)
     acuerdos = ["# Decisions", "", PIE_VISTA, ""]
     for titulo, clave in (("Accepted (in force)", "accepted"), ("Proposed (not yet accepted)", "proposed"),

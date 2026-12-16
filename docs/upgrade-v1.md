@@ -2,7 +2,7 @@
 
 Step 2 of the v1 migration. The memory data was already migrated to schema v2; this release renames
 the **tool contract**: tool names, parameters, descriptions and responses are now in English, and two tools were added
-(`amend_task`, `read_task`). Nothing in your memories or in `projects.json` is moved or rewritten.
+(`amend_task`, `read_task`; the latter was retired again in 1.1, see "Removed in 1.1" at the end). Nothing in your memories or in `projects.json` is moved or rewritten.
 
 After deploying (pulling this repository), do the steps below once. Until you do, Claude-project instructions and
 CLAUDE.md/AGENTS.md blocks still mention the old Spanish tool names, which no longer exist.
@@ -30,7 +30,7 @@ Design documents are created with `create_document` and modified with `update_do
 When we agree on a code change, do not describe it as a prompt: record it with `create_task` (goal, verifiable
 acceptance criteria, applicable ADRs, files involved and out of scope) and give me the command `/run-task T-NNN`.
 To extend a task that has not run yet, use `amend_task`.
-To review the result use `list_tasks` and `read_task`. If I ask for corrections, use `request_changes` with my
+To review the result use `list_documents` on `.project/tasks` and `read_document` with the task id. If I ask for corrections, use `request_changes` with my
 findings and verifiable additional criteria, and give me `/run-task T-NNN` again.
 Mark a task `merged` or `discarded` only when I confirm it.
 When we finish, I use the *close* command; if I tell you we are wrapping up, run it anyway.
@@ -50,7 +50,7 @@ This repository uses the `ratifact` MCP server with project `<project>`. Before 
 user's confirmation. Code tasks run with `/run-task T-NNN` (in Codex: `$run-task T-NNN`).
 Decisions, pending items and tasks live in `ratifact`; on a contradiction with another memory, the
 accepted decision wins.
-A worker delegated by `/run-task` does not call `get_context` or `read_task`: its brief is its context.
+A worker delegated by `/run-task` does not call `get_context` or `read_document` on the task: its brief is its context.
 ```
 
 (Before the `ratifact` server key the block said ``uses the `memoria-proyectos` MCP server (ratifact)``; `ratifact install --apply` rewrites
@@ -68,17 +68,15 @@ Claude Desktop (Settings → Connectors / MCP → ratifact), mark as **requires 
 - `create_document`
 - `register_project`
 - `accept_decision`
-- `accept_decisions`
 
-Leave the rest as **always allow** (reads, `read_task`, `amend_task`, `update_document`, `update_task`, `update_index`,
+Leave the rest as **always allow** (reads, `amend_task`, `update_document`, `update_task`, `update_index`,
 `log_session`, `reject_decision`, `supersede_decision`, …).
 
 Claude Code (`.claude/settings.json` or `~/.claude/settings.json`), in `permissions.ask` replace the old entries
 (`mcp__memoria-proyectos__confirmar_decision`, `…__confirmar_decisiones_lote`, …) with:
 
 ```json
-"mcp__ratifact__accept_decision",
-"mcp__ratifact__accept_decisions"
+"mcp__ratifact__accept_decision"
 ```
 
 and in `permissions.allow` replace any old Spanish tool names with their new names (table below). Since the `ratifact` key
@@ -109,15 +107,20 @@ Without any variable, the configuration is `~/.config/ratifact/projects.json` if
 `~/.config/memoria-proyectos/projects.json`. The MCP server key (`memoria-proyectos`) did not change in this release;
 The `ratifact` key replaces it (below).
 
-## What still accepts the old Spanish values (until 1.1)
-
-- Status values: `pendiente`, `en_curso`, `en_revision`, `devuelta`, `fallida`, `integrada`, `descartada` (stored and
-  answered in English).
-- `update_document` modes `reemplazar` / `anexar` (now `replace` / `append`).
-- `(parcial)` in `resolves` (now `(partial)`).
-- v1 memory paths (`.project/tareas/…`, `.project/acuerdos.md`, …), translated and flagged.
-
 Tool and parameter **names** have no Spanish aliases: a client with the old instructions fails with an unknown tool.
+
+## Removed in 1.1
+
+- Status values are English only: `update_task` rejects the old Spanish names (`pendiente`, `en_curso`, ...) with an
+  error that lists the valid ones. Old memories are still read and migrated.
+- `ratifact report` options are `--days` / `--project` only.
+- `update_document` modes are `replace` / `append` only: `reemplazar` / `anexar` are rejected with an error that lists the
+  valid ones.
+- `resolves` in `create_task` marks partial items with `(partial)` only: `(parcial)` is rejected with an error. Old
+  memories that still say `(parcial)` are read and migrated.
+- v1 memory paths (`.project/tareas/…`, `.project/acuerdos.md`, …) are no longer translated: use the v2 paths. A v1
+  memory is migrated on first access.
+- The measuring script `scripts/medir_estructura.py` takes `--days` / `--project` only (not `--dias` / `--proyecto`).
 
 ## Name mapping
 
@@ -261,8 +264,8 @@ repository; a second backup of the same file on the same day gets `-2`, `-3`… 
 5. **/run-task links** (section 4 above).
 
 What it cannot change, and lists with instructions: Claude Desktop tool approvals (stored per server name inside the
-app: mark `propose_decision`, `add_pending`, `create_task`, `create_document`, `register_project`, `accept_decision`
-and `accept_decisions` as **requires approval** again), Claude Code servers added with a project/local scope, link
+app: mark `propose_decision`, `add_pending`, `create_task`, `create_document`, `register_project` and
+`accept_decision` as **requires approval** again), Claude Code servers added with a project/local scope, link
 destinations that are real files or folders, and a Codex server defined outside its own table. At the end it reports
 the integrations detected per project and how to turn one off (`update_project("<project>",
 integrations="codegraph=off")`); it never asks.
@@ -274,3 +277,31 @@ clients.
 Also: an aborted `ratifact upgrade --apply` prints `Aborted — nothing was changed:` followed by the plan and
 the reasons, with a non-zero exit code; tool descriptions are normalized with `inspect.cleandoc` before registering
 them, so every Python version (3.10–3.14) shows the clients the same text.
+
+## Removed in 1.1
+
+Release 1.1 breaks the tool contract once, before it is announced: 31 tools become 27. No capability was lost and there
+are no transition aliases, so a client or instruction that still calls one of the four tools below gets the usual
+"unknown tool" error.
+
+| Removed | Use instead |
+|---|---|
+| `read_task(project, id)` | `read_document(project, "T-NNN")` (or the task file path) with no line range: it returns the same working brief, preceded by one line saying how to read the whole file with an explicit range. |
+| `accept_decisions(project, ids, user_quote)` | `accept_decision(project, id=[...], user_quote)`: `id` is one id or a list of ids (max 30) with a single `user_quote`; all or nothing, one commit. A single id behaves as before. |
+| `list_tasks(project, include_closed)` | `list_documents(project, ".project/tasks", include_closed=False)`: one line per task, `ID · status · branch · title` (`branch in repo/` in multi-repo projects); open tasks only unless `include_closed=True`, which only applies to that folder. |
+| `init_memory(project)` | `register_project`: it already initializes the memory of a new project. Called with the name of an already registered project whose memory folder is missing or empty, it initializes only that memory and returns the instructions (any other argument is ignored; use `update_project`). |
+
+Also new in 1.1: `propose_decision(..., supersedes="ADR-NNN")` takes the id of an accepted decision the new one replaces.
+It is checked when proposing; nothing changes until the user accepts the new decision, and `accept_decision` then marks
+the old one superseded in the same commit (the new one records `supersedes`, the old one `superseded_by`).
+`supersede_decision` is unchanged.
+
+What to do after updating:
+
+1. Restart every client so it loads the new tool list (section 0).
+2. Regenerate the instructions of your claude.ai projects: call `project_instructions("<project>")` and paste the result
+   over the old instructions, which still name the removed tools.
+3. Run `ratifact install --apply`: it refreshes the `/run-task` skill and replaces the previous generated block in the
+   `CLAUDE.md`/`AGENTS.md` of your registered projects.
+4. Approvals: `accept_decision` is the only acceptance tool left; keep it as *requires approval*. Entries for
+   `accept_decisions` in your client settings are no longer needed and can be removed.

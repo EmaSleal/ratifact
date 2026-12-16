@@ -12,7 +12,7 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 
 from ratifact.delegacion import cliente_actual
-from ratifact.config import ALIAS_RUTA, ErrorMemoria, _entorno
+from ratifact.config import ErrorMemoria, _entorno
 from ratifact.esquema import _asegurar_esquema
 from ratifact.idioma import REGLA_IDIOMA
 from ratifact.rutas import log_por_defecto
@@ -39,13 +39,12 @@ mcp = FastMCP(
 # Una línea JSON por llamada en $XDG_STATE_HOME/ratifact/uso.jsonl (por defecto ~/.local/state/ratifact/uso.jsonl,
 # fuera del paquete; antes de T-012 era <repo>/logs/uso.jsonl y `ratifact upgrade` lo copia). No guarda contenido:
 # solo herramienta, proyecto, tamaño de argumentos y respuesta, duración y si hubo error.
-# RATIFACT_LOG (o el respaldo MEMORIA_PROYECTOS_LOG hasta 1.1). Las filas guardan el nombre inglés de la herramienta;
-# las claves de la fila (herramienta, proyecto, ruta, carpeta…) no cambian, así `ratifact report` agrega todo el
-# historial.
+# RATIFACT_LOG. Las filas guardan el nombre inglés de la herramienta; las claves de la fila
+# (herramienta, proyecto, ruta, carpeta…) no cambian, así `ratifact report` agrega todo el historial.
 LOG_USO = Path(_entorno("LOG") or log_por_defecto())
 
 
-def _registrar_uso(nombre: str, kwargs: dict, respuesta, ms: float, alias: str | None = None) -> None:
+def _registrar_uso(nombre: str, kwargs: dict, respuesta, ms: float) -> None:
     try:
         texto = respuesta if isinstance(respuesta, str) else str(respuesta)
         fila = {
@@ -69,10 +68,8 @@ def _registrar_uso(nombre: str, kwargs: dict, respuesta, ms: float, alias: str |
             fila["carpeta"] = kwargs["folder"]
         if nombre == "search":
             fila["resultados"] = 0 if texto == SIN_COINCIDENCIAS else texto.count("\n") + 1
-        if nombre in ("propose_decision", "add_pending", "create_task", "amend_task"):
+        if nombre in ("propose_decision", "add_pending", "create_task", "amend_task", "add_objective"):
             fila["duplicado"] = MARCA_DUPLICADO in texto
-        if alias:      # ruta v1 traducida (config._traducir_alias); analizar_uso la cuenta para quitar el alias en 1.1
-            fila["alias_ruta"] = alias
         LOG_USO.parent.mkdir(parents=True, exist_ok=True)
         with open(LOG_USO, "a", encoding="utf-8") as f:
             f.write(json.dumps(fila, ensure_ascii=False) + "\n")
@@ -121,20 +118,17 @@ def herramienta(fn):
 
     @functools.wraps(fn)
     def envoltura(*args, **kwargs):
-        inicio, argumentos, token = time.perf_counter(), _argumentos(firma, args, kwargs), ALIAS_RUTA.set(None)
+        inicio, argumentos = time.perf_counter(), _argumentos(firma, args, kwargs)
+        aviso, respuesta = _primer_acceso(argumentos)
         try:
-            aviso, respuesta = _primer_acceso(argumentos)
-            try:
-                if respuesta is None:
-                    respuesta = _con_aviso(aviso, fn(*args, **kwargs))
-            except Exception as e:   # algo escapó de _ejecutar: se registra como falla interna y se propaga
-                _registrar_uso(fn.__name__, argumentos, f"ERROR (internal): {type(e).__name__}: {e}",
-                               (time.perf_counter() - inicio) * 1000, ALIAS_RUTA.get())
-                raise
-            _registrar_uso(fn.__name__, argumentos, respuesta, (time.perf_counter() - inicio) * 1000, ALIAS_RUTA.get())
-            return _aviso_obsoleto(fn.__name__, respuesta)
-        finally:
-            ALIAS_RUTA.reset(token)
+            if respuesta is None:
+                respuesta = _con_aviso(aviso, fn(*args, **kwargs))
+        except Exception as e:   # algo escapó de _ejecutar: se registra como falla interna y se propaga
+            _registrar_uso(fn.__name__, argumentos, f"ERROR (internal): {type(e).__name__}: {e}",
+                           (time.perf_counter() - inicio) * 1000)
+            raise
+        _registrar_uso(fn.__name__, argumentos, respuesta, (time.perf_counter() - inicio) * 1000)
+        return _aviso_obsoleto(fn.__name__, respuesta)
     return mcp.tool(description=descripcion(fn))(envoltura)
 
 
