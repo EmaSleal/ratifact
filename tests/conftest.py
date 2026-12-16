@@ -58,7 +58,8 @@ MODULOS_RATIFACT = [
     "ratifact.linea_base", "ratifact.proyectos_aux", "ratifact.app",
     "ratifact.integraciones.base", "ratifact.integraciones.codegraph", "ratifact.integraciones.gentle_ai",
     "ratifact.integraciones.engram", "ratifact.integraciones.registro", "ratifact.integraciones",
-    "ratifact.herramientas.contexto_documentos", "ratifact.herramientas.decisiones",
+    "ratifact.herramientas.contexto_documentos", "ratifact.herramientas.contexto_busqueda",
+    "ratifact.herramientas.documentos_edicion", "ratifact.herramientas.decisiones",
     "ratifact.herramientas.objetivos",
     "ratifact.herramientas.pendientes_sesiones", "ratifact.estructura", "ratifact.herramientas.tareas_avisos",
     "ratifact.herramientas.tareas", "ratifact.herramientas.tareas_brief",
@@ -69,7 +70,8 @@ MODULOS_RATIFACT = [
 
 _MODULOS_EXPUESTOS = (
     "ratifact.config", "ratifact.registros", "ratifact.esquema", "ratifact.plantillas", "ratifact.app",
-    "ratifact.herramientas.contexto_documentos", "ratifact.herramientas.decisiones",
+    "ratifact.herramientas.contexto_documentos", "ratifact.herramientas.contexto_busqueda",
+    "ratifact.herramientas.documentos_edicion", "ratifact.herramientas.decisiones",
     "ratifact.herramientas.objetivos", "ratifact.herramientas.pendientes_sesiones",
     "ratifact.herramientas.tareas", "ratifact.herramientas.tareas_brief",
     "ratifact.herramientas.proyectos", "ratifact.prompts",
