@@ -49,7 +49,7 @@ Guidance is never written into the task file (stale on reruns). Disabled integra
 Independent of any integration. The user sets a model per delegated role — `explore`, `write`, `verify`:
 - **Global:** `settings.json` next to the active `projects.json` (`CONFIG.parent`), `{"models": {"explore": "haiku", "write": "sonnet", "verify": "sonnet"}}`. Created by hand; read on every call. `projects.json` gets no new top-level keys (every top-level key there is a project).
 - **Per project:** `"models"` in the project's entry, set with `update_project(name, models="explore=haiku,write=sonnet")`; `inherit` removes a role's exception. Merged role by role: project wins, missing roles inherit the global value.
-- **Delivery:** `update_task(..., "in_progress")` appends a "Model routing" block when at least one role is set (with or without integrations): each role, its model and its origin (global/project). It is the user's explicit request to set that model when delegating the role — which is what gentle-ai requires before setting `model` on a generic delegation. A client that cannot choose a sub-agent's model ignores it; roles without a model inherit the session's model. No configuration → the response is byte-for-byte unchanged.
+- **Delivery:** `update_task(..., "in_progress")` appends a "Model routing" block when at least one role is set (with or without integrations): each role, its model and its origin (global/project). It is the user's explicit request to set that model when delegating the role — which is what gentle-ai requires before setting `model` on a generic delegation. A client that cannot choose a sub-agent's model ignores it; roles without a model inherit the session's model. Per-client model configuration does not exist yet: only clients in ratifact's per-role model table (currently Claude Code) record `explore=…,write=…,verify=…` in `routing:`; all other clients (including `unknown`) record `models=client-default`. No configuration → the response is byte-for-byte unchanged.
 - **Errors:** an invalid `settings.json` (bad JSON, unknown roles, empty values) is ignored with a warning in that block and never breaks a tool; `ratifact doctor` reports it without modifying it and shows each project's effective models.
 - **Reporting:** superseded by the delegation policy below — workers and models go in the result's own `Workers:` line (see Delegation below); `Integrations used:` lists integrations only. One line summarizes the RDD receipt if a review ran.
 - The Model routing block is the same under every delegation policy.
@@ -72,7 +72,7 @@ task that touches security, is cross-cutting, or depends on diagnosing a cause t
   names): `Workers: explore/haiku×1, write/sonnet×2, verify/sonnet×1` (plus `escalated: write`), or
   `Workers: none — reason: <why>`. With `required`, `update_task(..., "in_review")` without a valid `Workers:` line
   still changes the status but answers with a warning.
-- Extended format: `Workers: <role>/<model>×<n>, …[, rework: <role>×<n>, …][, escalated: <role>][, skipped: explore][ — note: <free text>]`.
+- Extended format: `Workers: <role>/<model>×<n>, …[, rework: <role>×<n>, …][, escalated: <role>][, skipped: explore][, skipped: backup-verify][ — note: <free text>]`.
   `<role>/<model>×<n>` counts initial briefs only, even with several workers of the same role in parallel (two parallel
   writers are `Workers: write/sonnet×2`); `rework: <role>×<n>` counts re-sends of that role caused by a defect found by
   the verifier or by the orchestrator's diff review (the role must appear among the workers, n ≥ 1). A note starts at
@@ -87,14 +87,20 @@ task that touches security, is cross-cutting, or depends on diagnosing a cause t
   note, or together with an explore worker, the line is invalid; write and verify can never be skipped). If the verify
   model is not available (usage limit or API error), the verification is re-run in a new verify worker with another
   available model other than the writer's, listed in `Workers:` with its own role/model and the reason in the note; it
-  is never skipped. With `required`, a valid line with neither an explore worker nor `skipped: explore` gets a soft
-  warning on `in_review`.
+  is never skipped. On clients outside the per-role model table (`models=client-default`), verification still runs on
+  the session's model and unavailable backup verification is declared with `skipped: backup-verify — note: <why>` (note
+  required; on a client in the table, `skipped: backup-verify` triggers a soft warning on `in_review`). With
+  `required`, a valid line with neither an explore worker nor `skipped: explore` gets a soft warning on `in_review`.
 - Fixing a line without duplicating: if the warning says the line is invalid it proposes a corrected one when it can
   derive it; sending only that line with `update_task(..., "in_review")` replaces the `Workers:` line of the latest
   result block (or appends it there) instead of creating a new block.
 - Audit: `in_progress` records `routing: explore=<m>,write=<m>,verify=<m> · delegation=<policy> · build=<build> ·
-  at=<ISO 8601 time, to the minute>` in the task's frontmatter (`session` for a role without a model; overwritten on
-  re-runs; `build=` and `at=` are written on newer tasks — older tasks keep the shorter form and are still read). `ratifact
+  at=<ISO 8601 time, to the minute>` in the task's frontmatter for clients that apply per-role models (`session` for a
+  role without a model; overwritten on re-runs; `build=` and `at=` are written on newer tasks — older tasks keep the
+  shorter form and are still read), or `routing: models=client-default · delegation=<policy> · build=<build> · at=<time>`
+  for any other client (including `unknown`). `ratifact report` groups tasks with `models=client-default` (and older
+  tasks whose `client=` is not in the per-role model table) under `models not applied` and excludes them from per-build
+  and per-model comparisons (including per-model token usage) without rewriting existing tasks. `ratifact
   report` takes the period from `at=` when present (`updated` otherwise). `ratifact report` measures compliance
   per project (required tasks with real workers, escalations) and compares delegated and non-delegated tasks in
   reviews and in_progress → in_review duration; tasks without `routing:` are counted apart.
