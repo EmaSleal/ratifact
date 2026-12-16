@@ -130,7 +130,7 @@ def _proyecto_en_ingles(entorno, **extra) -> dict:
 
 def test_claves_inglesas_de_projects_json(srv, proyecto, entorno):
     p = _proyecto_en_ingles(entorno)
-    assert srv.init_memory(project="ing").startswith("Memory initialized")
+    assert srv._inicializar_memoria("ing").startswith("Memory initialized")
     assert (p["mem"] / "schema.json").exists()
     srv.create_task(project="ing", title="T", goal="o", acceptance_criteria="c")
     assert "From the repository root: `make test`" in next((p["mem"] / "tasks").glob("T-*")).read_text()
@@ -140,7 +140,7 @@ def test_claves_inglesas_de_projects_json(srv, proyecto, entorno):
 
 def test_si_estan_las_dos_gana_la_inglesa(srv, proyecto, entorno):
     p = _proyecto_en_ingles(entorno, ruta="/no/existe", pruebas="viejo", escritura=["docs"])
-    srv.init_memory(project="ing")
+    srv._inicializar_memoria("ing")
     srv.create_task(project="ing", title="T", goal="o", acceptance_criteria="c")
     assert "`make test`" in next((p["mem"] / "tasks").glob("T-*")).read_text()
     assert not srv.create_document(project="ing", path=".project/x.md", content="x").startswith("ERROR")
@@ -178,7 +178,7 @@ def test_la_migracion_nunca_reescribe_projects_json(srv, proyecto_v1, entorno):
 def test_analizar_uso_higiene_y_arranque_con_memoria_v1_y_v2(srv, proyecto_v1, entorno, monkeypatch, capsys):
     """'demo' queda en v1 (nadie la abrió con el servidor nuevo); 'ing' es v2. Ambas aparecen en la higiene."""
     p = _proyecto_en_ingles(entorno)
-    srv.init_memory(project="ing")
+    srv._inicializar_memoria("ing")
     srv.add_pending(project="ing", topic="Abierto", context="c", kind="actionable", next="Resolver")
     srv.create_task(project="ing", title="T", goal="cubre P-001", acceptance_criteria="c", resolves="P-1")
     srv.update_task(project="ing", id="T-1", status="merged")

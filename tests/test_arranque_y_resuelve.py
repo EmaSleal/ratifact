@@ -236,7 +236,7 @@ def test_analizar_uso_higiene_sin_referencias(srv, proyecto, entorno, monkeypatc
 def test_contrato_registrar_tarea_tiene_resuelve():
     contrato = json.loads((Path(__file__).parent / "contrato_herramientas.json").read_text(encoding="utf-8"))
     herramientas = {h["nombre"]: h for h in contrato["herramientas"]}
-    assert len(herramientas) == 31
+    assert len(herramientas) == 27
     tarea = herramientas["create_task"]
     assert tarea["esquema_entrada"]["properties"]["resolves"] == {"default": "", "title": "Resolves", "type": "string"}
     assert "`resolves`" in tarea["descripcion"] and "never closes pending items" in tarea["descripcion"]

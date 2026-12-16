@@ -87,7 +87,7 @@ def test_confirmar_lote_con_ids_equivalentes_confirma_una_sola_vez(srv, proyecto
     ruta = _adr(proyecto["mem"], "ADR-001")
     commits_antes = len(log_git(proyecto["mem"]))
 
-    salida = srv.accept_decisions(project="demo", ids=["ADR-1", "adr-001", "ADR-001"], user_quote="sí, las dos")
+    salida = srv.accept_decision(project="demo", id=["ADR-1", "adr-001", "ADR-001"], user_quote="sí, las dos")
 
     assert salida.startswith("1 → accepted (ADR-001) · commit"), salida
     texto = ruta.read_text()

@@ -194,7 +194,7 @@ def test_fallo_en_el_paso_1_revierte_las_migraciones_hechas(vieja, capsys, monke
 
 
 def test_despues_del_upgrade_el_servidor_encuentra_todo(vieja, capsys, monkeypatch):
-    """Punta a punta: proyectos v1 en .memorias + config vieja → upgrade --apply → get_context y read_task."""
+    """Punta a punta: proyectos v1 en .memorias + config vieja → upgrade --apply → get_context y el resumen de tarea."""
     assert correr(vieja, capsys, aplicar=True)[0] == 0
     capsys.readouterr()
     monkeypatch.delenv("RATIFACT_CONFIG")                  # cliente actualizado: sin variable
@@ -204,10 +204,10 @@ def test_despues_del_upgrade_el_servidor_encuentra_todo(vieja, capsys, monkeypat
     for nombre in ("uno", "juego", "dos"):
         assert not srv.get_context(project=nombre).startswith("ERROR")
     assert config._mem("uno") == vieja["base"] / ".ratifact" / "uno"
-    tarea = srv.read_task(project="uno", id="T-1")
+    tarea = srv.read_document(project="uno", path="T-1")
     assert not tarea.startswith("ERROR") and "T-001" in tarea
     assert "codegraph" not in srv.get_context(project="dos")       # integrations: off se sigue respetando
-    assert "T-001" in srv.read_task(project="juego", id="T-001")
+    assert "T-001" in srv.read_document(project="juego", path="T-001")
 
 
 def _proc_simulado(raiz: Path, pid: int, entorno: dict, cwd: Path | None) -> Path:

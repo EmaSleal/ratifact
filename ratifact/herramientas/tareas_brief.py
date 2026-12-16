@@ -1,4 +1,5 @@
-"""amend_task (ADR-021) y read_task (ADR-031): ampliar una tarea antes de que corra y leerla como un brief de trabajo.
+"""amend_task (ADR-021) y el resumen de tarea (ADR-031, ADR-056): ampliar una tarea antes de que corra y armar
+su brief de trabajo.
 
 Estructura de una tarea (esquema v2): frontmatter; spec (Goal, Acceptance criteria, Resolves, Applicable decisions,
 Files involved, Out of scope, Notes, Amendments, How to verify); "## Result" al final, con bloques "### <fecha> ·
@@ -116,7 +117,7 @@ def amend_task(project: str, id: str, additional_criteria: str = "", notes: str 
     return _ejecutar(f)
 
 
-# ───────────────────────── read_task ─────────────────────────
+# ───────────────────────── resumen de la tarea (lo devuelve read_document) ─────────────────────────
 
 def _bloques(lineas: list[str], desde: int) -> list[tuple[str, int, int]]:
     """(tipo, primera línea, última línea) de cada bloque del Result, con números 1-indexados del archivo. Tipo:
@@ -206,39 +207,36 @@ def _objetivo_vigente(mem, meta: dict, lineas: list[str]) -> list[str]:
     return salida[:inicio + 1] + [linea_obj] + salida[inicio + 1:]
 
 
-@herramienta
-def read_task(project: str, id: str) -> str:
-    """Working brief of a task, instead of reading the whole file: the frontmatter, the full spec (Goal, Acceptance
-    criteria, Resolves, Applicable decisions, Files involved, Out of scope, Notes, Amendments, How to verify), every
-    Amendment block, and the block relevant to the status in full (changes_requested → latest Review; in_review or
-    failed → latest Result block; in_progress → the latest Review it answers). When the task links an objective,
-    its title, metric and current status (if closed) appear next to Goal. Applicable decisions show each
-    decision's current status at read time. The brief also indexes every other Result/Review block (heading · line
-    range · size), readable with read_document and that range."""
-    def f():
-        ruta = _buscar_registro(_mem(project) / TAREAS, id)
-        relativa = f"{MEM}/{ruta.relative_to(_mem(project)).as_posix()}"
-        lineas = ruta.read_text(encoding="utf-8").splitlines()
-        meta, _ = _leer_registro(ruta)
-        cuerpo_desde = _fin_frontmatter(lineas)
-        fin_spec = next((i for i in range(cuerpo_desde, len(lineas)) if lineas[i].strip() in SECCIONES_RESULTADO),
-                        len(lineas))
-        spec = _objetivo_vigente(_mem(project), meta, _decisiones_vigentes(_mem(project), lineas[:fin_spec]))
-        partes = [f"(→ {relativa})\n" + "\n".join(spec).rstrip(),
-                  bloque_idioma_corto(_idioma_contenido(_mem(project)))]
-        bloques = _bloques(lineas, fin_spec + 1)
-        elegido = _relevante(meta.get("status", ""), bloques)
-        texto = lambda b: "\n".join(lineas[b[1] - 1:b[2]])   # noqa: E731
-        for b in bloques:
-            if b[0] == "amendment" or b == elegido:
-                etiqueta = "Amendment" if b[0] == "amendment" else f"latest {'Review' if b[0] == 'review' else 'Result'}"
-                partes.append(f"## Result — {etiqueta} (lines {b[1]}–{b[2]})\n{texto(b)}")
-        otros = [b for b in bloques if b[0] != "amendment" and b != elegido]
-        if otros:
-            indice = [f"- {lineas[b[1] - 1].strip()} · lines {b[1]}–{b[2]} · {len(texto(b)):,} chars" for b in otros]
-            partes.append(f"## Other Result/Review blocks ({len(otros)}) — read one with "
-                          f'read_document("{project}", "{relativa}", from_line, to_line)\n' + "\n".join(indice))
-        elif not bloques:
-            partes.append("## Result\n(no result yet)")
-        return "\n\n".join(partes)
-    return _ejecutar(f)
+def _resumen_tarea(project: str, id: str) -> str:
+    """Working brief of a task (what read_document returns for a task file read whole): the frontmatter, the full
+    spec (Goal, Acceptance criteria, Resolves, Applicable decisions, Files involved, Out of scope, Notes, Amendments,
+    How to verify), every Amendment block, and the block relevant to the status in full (changes_requested → latest
+    Review; in_review or failed → latest Result block; in_progress → the latest Review it answers). When the task
+    links an objective, its title, metric and current status (if closed) appear next to Goal. Applicable decisions
+    show each decision's current status at read time. The brief also indexes every other Result/Review block
+    (heading · line range · size), readable with read_document and that range. Raises ErrorMemoria."""
+    ruta = _buscar_registro(_mem(project) / TAREAS, id)
+    relativa = f"{MEM}/{ruta.relative_to(_mem(project)).as_posix()}"
+    lineas = ruta.read_text(encoding="utf-8").splitlines()
+    meta, _ = _leer_registro(ruta)
+    cuerpo_desde = _fin_frontmatter(lineas)
+    fin_spec = next((i for i in range(cuerpo_desde, len(lineas)) if lineas[i].strip() in SECCIONES_RESULTADO),
+                    len(lineas))
+    spec = _objetivo_vigente(_mem(project), meta, _decisiones_vigentes(_mem(project), lineas[:fin_spec]))
+    partes = [f"(→ {relativa})\n" + "\n".join(spec).rstrip(),
+              bloque_idioma_corto(_idioma_contenido(_mem(project)))]
+    bloques = _bloques(lineas, fin_spec + 1)
+    elegido = _relevante(meta.get("status", ""), bloques)
+    texto = lambda b: "\n".join(lineas[b[1] - 1:b[2]])   # noqa: E731
+    for b in bloques:
+        if b[0] == "amendment" or b == elegido:
+            etiqueta = "Amendment" if b[0] == "amendment" else f"latest {'Review' if b[0] == 'review' else 'Result'}"
+            partes.append(f"## Result — {etiqueta} (lines {b[1]}–{b[2]})\n{texto(b)}")
+    otros = [b for b in bloques if b[0] != "amendment" and b != elegido]
+    if otros:
+        indice = [f"- {lineas[b[1] - 1].strip()} · lines {b[1]}–{b[2]} · {len(texto(b)):,} chars" for b in otros]
+        partes.append(f"## Other Result/Review blocks ({len(otros)}) — read one with "
+                      f'read_document("{project}", "{relativa}", from_line, to_line)\n' + "\n".join(indice))
+    elif not bloques:
+        partes.append("## Result\n(no result yet)")
+    return "\n\n".join(partes)

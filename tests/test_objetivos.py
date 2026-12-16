@@ -1,6 +1,6 @@
 """T-041 (ADR-065): objetivos de proyecto (OBJ-NNN, Hoshin Kanri).
 Cada proyecto puede tener hasta 5 objetivos activos con una métrica, fijados solo con las palabras literales del
-usuario, mostrados en get_context antes de # Open items, vinculables desde create_task y mostrados en read_task."""
+usuario, mostrados en get_context antes de # Open items, vinculables desde create_task y mostrados en el resumen de tarea (read_document)."""
 from __future__ import annotations
 
 import asyncio
@@ -224,7 +224,7 @@ def test_close_objective_errores_no_modifican_nada(srv, proyecto):
     assert ruta.read_text(encoding="utf-8") == cerrado and log_git(mem) == commits_cerrado
 
 
-# ───────────────────────── criterios 5 y 6: create_task(objective) y read_task ─────────────────────────
+# ───────────────────────── criterios 5 y 6: create_task(objective) y resumen de tarea ─────────────────────────
 
 def test_create_task_valida_normaliza_y_guarda_objective(srv, proyecto):
     mem = proyecto["mem"]
@@ -254,24 +254,24 @@ def test_create_task_valida_normaliza_y_guarda_objective(srv, proyecto):
     assert "objective" not in meta2
 
 
-def test_read_task_muestra_objetivo_junto_al_goal_y_estado_si_cerro(srv, proyecto):
+def test_resumen_de_tarea_muestra_objetivo_junto_al_goal_y_estado_si_cerro(srv, proyecto):
     mem = proyecto["mem"]
     srv.add_objective(project="demo", title="Arranque veloz", metric="p95 < 100ms", context="c", user_quote="cita")
     srv.create_task(project="demo", title="Optimizar carga", goal="Bajar tiempo de inicio",
                     acceptance_criteria="- p95 < 100ms", objective="OBJ-1")
     srv.create_task(project="demo", title="Otra tarea", goal="Sin objetivo", acceptance_criteria="- ok")
 
-    brief_sin = srv.read_task(project="demo", id="T-002")
+    brief_sin = srv.read_document(project="demo", path="T-002")
     assert "Objective:" not in brief_sin
 
     tarea = next((mem / "tasks").glob("T-001-*.md"))
     disco_antes = tarea.read_text(encoding="utf-8")
 
-    brief_activo = srv.read_task(project="demo", id="T-001")
+    brief_activo = srv.read_document(project="demo", path="T-001")
     assert "## Goal\nObjective: OBJ-001 · Arranque veloz → p95 < 100ms\n\nBajar tiempo de inicio" in brief_activo
 
     srv.close_objective(project="demo", id="OBJ-001", status="achieved", resolution="medido")
-    brief_cerrado = srv.read_task(project="demo", id="T-001")
+    brief_cerrado = srv.read_document(project="demo", path="T-001")
     assert "## Goal\nObjective: OBJ-001 · Arranque veloz → p95 < 100ms (achieved)\n\nBajar tiempo de inicio" in brief_cerrado
     assert tarea.read_text(encoding="utf-8") == disco_antes
 

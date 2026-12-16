@@ -121,17 +121,17 @@ def test_create_task_warns_for_each_nonaccepted_decision_but_keeps_stored_format
     assert "## Applicable decisions\n\nADR-001, ADR-002, ADR-003, ADR-004, ADR-006\n" in task.read_text()
 
 
-def test_create_task_all_accepted_has_no_warning_and_read_task_status_is_live(srv, proyecto):
+def test_create_task_all_accepted_has_no_warning_and_brief_status_is_live(srv, proyecto):
     adr = _adr(proyecto["mem"], "ADR-001", status="proposed")
     created = srv.create_task(project="demo", title="Task", goal="g", acceptance_criteria="- c", decisions="ADR-1")
     assert "T-001 created" in created
     task = next((proyecto["mem"] / "tasks").glob("T-*.md"))
     original = task.read_bytes()
-    assert "ADR-001 (proposed)" in srv.read_task(project="demo", id="T-001")
+    assert "ADR-001 (proposed)" in srv.read_document(project="demo", path="T-001")
 
-    srv.accept_decisions(project="demo", ids=["ADR-001"], user_quote="approved")
+    srv.accept_decision(project="demo", id=["ADR-001"], user_quote="approved")
     committed = log_git(proyecto["mem"])
-    brief = srv.read_task(project="demo", id="T-001")
+    brief = srv.read_document(project="demo", path="T-001")
 
     assert "ADR-001 (accepted)" in brief
     assert task.read_bytes() == original
@@ -150,46 +150,46 @@ def test_create_task_all_accepted_has_no_warning_and_read_task_status_is_live(sr
     assert normalize_task_response(with_accepted_decision) == normalize_task_response(without_decisions)
 
 
-def test_read_task_marks_missing_decision_and_handles_absent_section(srv, proyecto):
+def test_resumen_de_tarea_marks_missing_decision_and_handles_absent_section(srv, proyecto):
     _adr(proyecto["mem"], "ADR-001")
     srv.create_task(project="demo", title="With decision", goal="g", acceptance_criteria="- c", decisions="ADR-1")
     (proyecto["mem"] / "decisions" / "ADR-001-decision.md").unlink()
-    assert "ADR-001 (missing)" in srv.read_task(project="demo", id="T-001")
+    assert "ADR-001 (missing)" in srv.read_document(project="demo", path="T-001")
 
     srv.create_task(project="demo", title="No decisions", goal="g", acceptance_criteria="- c")
-    assert "Applicable decisions" not in srv.read_task(project="demo", id="T-002")
+    assert "Applicable decisions" not in srv.read_document(project="demo", path="T-002")
 
 
-def test_read_task_preserves_applicable_decisions_block_spacing(srv, proyecto):
+def test_resumen_de_tarea_preserves_applicable_decisions_block_spacing(srv, proyecto):
     _adr(proyecto["mem"], "ADR-001", status="accepted")
     srv.create_task(project="demo", title="With decision", goal="g", acceptance_criteria="- c",
                     decisions="ADR-001")
 
-    brief = srv.read_task(project="demo", id="T-001")
+    brief = srv.read_document(project="demo", path="T-001")
 
     assert "## Applicable decisions\n\nADR-001 (accepted)\n\n## How to verify" in brief
 
 
-def test_read_task_preserves_applicable_decisions_with_free_text(srv, proyecto):
+def test_resumen_de_tarea_preserves_applicable_decisions_with_free_text(srv, proyecto):
     _adr(proyecto["mem"], "ADR-001", status="accepted")
     srv.create_task(project="demo", title="With decision", goal="g", acceptance_criteria="- c",
                     decisions="ADR-001")
     task = next((proyecto["mem"] / "tasks").glob("T-*.md"))
     task.write_text(task.read_text().replace("ADR-001\n", "ADR-001, note for reviewer\n"), encoding="utf-8")
 
-    brief = srv.read_task(project="demo", id="T-001")
+    brief = srv.read_document(project="demo", path="T-001")
 
     assert "## Applicable decisions\n\nADR-001, note for reviewer\n\n## How to verify" in brief
     assert "note for reviewer (missing)" not in brief
 
 
-def test_read_task_marks_only_valid_missing_decision_ids(srv, proyecto):
+def test_resumen_de_tarea_marks_only_valid_missing_decision_ids(srv, proyecto):
     _adr(proyecto["mem"], "ADR-001", status="accepted")
     srv.create_task(project="demo", title="With decisions", goal="g", acceptance_criteria="- c",
                     decisions="ADR-001")
     task = next((proyecto["mem"] / "tasks").glob("T-*.md"))
     task.write_text(task.read_text().replace("ADR-001\n", "ADR-001, ADR-999\n"), encoding="utf-8")
 
-    brief = srv.read_task(project="demo", id="T-001")
+    brief = srv.read_document(project="demo", path="T-001")
 
     assert "## Applicable decisions\n\nADR-001 (accepted), ADR-999 (missing)\n\n## How to verify" in brief

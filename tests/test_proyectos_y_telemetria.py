@@ -61,7 +61,7 @@ def test_sin_clave_memoria_usa_ratifact_por_defecto(srv, entorno):
     """T-012 (criterio 15): la ruta por defecto de una memoria nueva es <base>/.ratifact/<nombre>."""
     repo = crear_repo(entorno["base"] / "legado")
     Path(entorno["env"]["RATIFACT_CONFIG"]).write_text(json.dumps({"legado": {"ruta": str(repo)}}))
-    srv.init_memory(project="legado")
+    srv._inicializar_memoria("legado")
     assert (entorno["base"] / ".ratifact" / "legado" / ".git").exists() and not (repo / ".project").exists()
     assert not (entorno["base"] / ".memorias" / "legado").exists()
 
@@ -73,13 +73,13 @@ def test_sin_clave_memoria_la_vieja_en_memorias_se_sigue_encontrando(srv, entorn
     Path(entorno["env"]["RATIFACT_CONFIG"]).write_text(json.dumps({"legado": {"ruta": str(repo)}}))
     vieja = entorno["base"] / ".memorias" / "legado"
     vieja.mkdir(parents=True)
-    srv.init_memory(project="legado")
+    srv._inicializar_memoria("legado")
     assert "P-001 recorded" in srv.add_pending(project="legado", topic="t", context="c", kind="actionable", next="hacer")
     assert list((vieja / "pending").glob("P-001-*.md")) and not (entorno["base"] / ".ratifact" / "legado").exists()
 
 
 def test_inicializar_es_idempotente(srv, proyecto):
-    assert not srv.init_memory(project="demo").startswith("ERROR")
+    assert not srv._inicializar_memoria("demo").startswith("ERROR")
     assert "memory ready" in srv.list_projects()
 
 

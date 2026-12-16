@@ -14,7 +14,7 @@ def read_document(project: str, path: str, from_line: int = 1, to_line: int = 0)
     """Reads a project text file, optionally a line range (1-based, inclusive).
     Also accepts a memory record id ("T-24", "tasks/T-024.md", "ADR-NNN-slug.md"): if the path does not exist, it
     reads the real record and prepends the line "(→ .project/<folder>/<file>)".
-    A task file read whole (no range) returns the read_task brief (spec, amendments, the latest relevant block)
+    A task file read whole (no range) returns the task's working brief (spec, amendments, the latest relevant block)
     preceded by a line saying how to get the full file: call again with an explicit range (from_line=1,
     to_line=<last line>). Any explicit range reads the file as is, and so do all other files."""
     proyecto, ruta, desde_linea, hasta_linea = project, path, from_line, to_line
@@ -36,11 +36,11 @@ def read_document(project: str, path: str, from_line: int = 1, to_line: int = 0)
             raise ErrorMemoria(f"{ruta} is not a text file (e.g. .docx, .pdf or an image); "
                                "ask the user to open or convert it.")
         if desde_linea == 1 and hasta_linea == 0 and p.resolve().parent == (_mem(proyecto) / TAREAS).resolve():
-            from ratifact.herramientas.tareas_brief import read_task    # lazy: avoids a circular import
+            from ratifact.herramientas.tareas_brief import _resumen_tarea    # lazy: avoids a circular import
             id_ = _leer_registro(p)[0].get("id", "")
-            return (f"Task file: showing the read_task brief. For the full file, call read_document with an "
+            return (f"Task file: showing the working brief. For the full file, call read_document with an "
                     f"explicit range (from_line=1, to_line={len(lineas)}).\n"
-                    + read_task.__wrapped__(proyecto, id_))
+                    + _resumen_tarea(proyecto, id_))
         fin = hasta_linea if hasta_linea > 0 else len(lineas)
         texto = "\n".join(lineas[max(desde_linea, 1) - 1:fin])
         if len(texto) > LIMITE_LECTURA:

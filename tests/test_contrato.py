@@ -72,7 +72,7 @@ def test_descripciones_normalizadas_al_registrar(srv):
     el mismo texto en Python 3.10 a 3.14."""
     import inspect
     herramientas = asyncio.run(srv.mcp.list_tools())
-    assert len(herramientas) == 31
+    assert len(herramientas) == 27
     for t in herramientas:
         assert t.description and t.description == inspect.cleandoc(t.description), t.name
         assert "\n    " not in t.description, t.name
@@ -102,12 +102,13 @@ def test_mapeo_de_nombres_completo_y_herramientas_nuevas():
     viejo, nuevo = _cargar(INSTANTANEA_V0), _cargar(INSTANTANEA)
     viejas = [h["nombre"] for h in viejo["herramientas"]]
     nuevas = {h["nombre"] for h in nuevo["herramientas"]}
-    assert len(viejas) == 26 and len(nuevas) == 31
+    assert len(viejas) == 26 and len(nuevas) == 27
     destinos = [HERRAMIENTAS_V0[v] for v in viejas]                  # KeyError = herramienta vieja sin mapeo
     assert len(set(destinos)) == len(destinos) == 26                 # cada una a exactamente una nueva, sin choques
-    assert set(destinos) <= nuevas
+    assert set(destinos) - set(RETIRADAS_1_1) <= nuevas              # las retiradas en 1.1 ya no están en el contrato
+    assert set(destinos) & nuevas == set(destinos) - set(RETIRADAS_1_1)
     assert nuevas - set(destinos) == set(HERRAMIENTAS_NUEVAS) == {
-        "amend_task", "read_task", "classify_pending", "add_objective", "close_objective"
+        "amend_task", "classify_pending", "add_objective", "close_objective"
     }
     assert {PROMPTS_V0[p["nombre"]] for p in viejo["prompts"]} == {p["nombre"] for p in nuevo["prompts"]}
 
@@ -118,7 +119,13 @@ POSTERIORES_A_V0 = {
     "registrar_pendiente": {"kind", "next"},
     "registrar_proyecto": {"main_branch", "size_baseline"},
     "registrar_tarea": {"delegation", "objective"},
-}  # T-014, T-015, T-035, T-037, T-041
+    "registrar_decision": {"supersedes"},
+    "listar_documentos": {"include_closed"},
+}  # T-014, T-015, T-035, T-037, T-041, T-046
+
+# Herramientas que 1.1 retiró del contrato, sin alias (sus capacidades pasaron a read_document, accept_decision,
+# list_documents y register_project).
+RETIRADAS_1_1 = ("read_task", "accept_decisions", "list_tasks", "init_memory")
 
 
 def test_ningun_nombre_ni_parametro_en_espanol_queda_expuesto():
@@ -127,6 +134,8 @@ def test_ningun_nombre_ni_parametro_en_espanol_queda_expuesto():
     assert not {h["nombre"] for h in nuevo["herramientas"]} & set(HERRAMIENTAS_V0)    # sin alias duplicados
     por_nombre = {h["nombre"]: h for h in nuevo["herramientas"]}
     for h in viejo["herramientas"]:
+        if HERRAMIENTAS_V0[h["nombre"]] in RETIRADAS_1_1:
+            continue
         nueva = por_nombre[HERRAMIENTAS_V0[h["nombre"]]]
         params = set(nueva["esquema_entrada"]["properties"])
         esperados = {PARAMETROS_V0.get(p, p) for p in h["esquema_entrada"]["properties"]}
@@ -137,13 +146,14 @@ def test_ningun_nombre_ni_parametro_en_espanol_queda_expuesto():
         assert [a["nombre"] for a in p["argumentos"]] == ["project"]
 
 
-# T-021 (ADR-043): las descripciones se reescribieron sin identificadores ADR; todo lo demás debe ser idéntico a main.
-# SHA-256 del contrato de main SIN descripciones, calculado con `sin_descripciones` y `serializar`:
+# T-021 (ADR-043): las descripciones se reescribieron sin identificadores ADR; todo lo demás debe ser idéntico a la
+# versión anterior. T-046 (1.1) lo recalculó: 27 herramientas, `supersedes`, `include_closed` e `id` como lista.
+# SHA-256 del contrato SIN descripciones, calculado con `sin_descripciones` y `serializar`:
 #   git show main:tests/contrato_herramientas.json | python -c "import json,sys,hashlib; \
 #     from tests.test_contrato import sin_descripciones, serializar; \
 #     print(hashlib.sha256(serializar(sin_descripciones(json.load(sys.stdin))).encode()).hexdigest())"
 # (no depende de git al correr la prueba).
-SHA256_CONTRATO_MAIN_SIN_DESCRIPCIONES = "46f62bde7117ce75bc21365dd22ae0b42342b090356c0886541104c1d08cf740"
+SHA256_CONTRATO_MAIN_SIN_DESCRIPCIONES = "df7d1b0c6dd3d3b9f81848f6534f83a201c255c9873f8cbbac0b61085c290c54"
 
 
 def sin_descripciones(valor):
@@ -163,4 +173,4 @@ def test_contrato_sin_descripciones_identico_a_main():
     datos = json.loads(INSTANTANEA.read_text(encoding="utf-8"))
     canonico = serializar(sin_descripciones(datos))
     assert hashlib.sha256(canonico.encode("utf-8")).hexdigest() == SHA256_CONTRATO_MAIN_SIN_DESCRIPCIONES
-    assert len(datos["herramientas"]) == 31
+    assert len(datos["herramientas"]) == 27

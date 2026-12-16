@@ -45,7 +45,7 @@ def test_tarea_exige_repositorio_y_verifica_en_el_suyo(srv, multi):
                         repo="backend")
     tarea = next((multi["mem"] / "tasks").glob("T-001*.md")).read_text()
     assert "\nrepo: backend\n" in tarea and "From `backend/`: `./mvnw test`" in tarea
-    assert "in backend/" in srv.list_tasks(project="fractall")
+    assert "in backend/" in srv.list_documents(project="fractall", folder=".project/tasks")
 
 
 def test_un_solo_repo_ignora_repositorio(srv, proyecto):

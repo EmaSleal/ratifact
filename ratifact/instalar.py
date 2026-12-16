@@ -26,7 +26,7 @@ from ratifact.instalacion import Proceso, _integraciones, mensaje_sugerencia, pr
 
 _BUSCAR = cl._BUSCAR
 APROBACIONES = ("propose_decision", "add_pending", "create_task", "create_document", "register_project",
-                "accept_decision", "accept_decisions")
+                "accept_decision")
 
 
 def _efimero(ruta: Path) -> bool:

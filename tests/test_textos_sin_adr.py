@@ -166,6 +166,11 @@ def test_respuestas_de_las_herramientas_sin_adr(srv, proyecto, entorno):
     llamar("review_proposals", project="demo", from_id="ADR-001")
     llamar("review_proposals", project="demo", summary=True)
     llamar("accept_decision", project="demo", id="ADR-001", user_quote="sí, acepto")
+    llamar("propose_decision", project="demo", title="Usar Z", decision="d", rationale="r", supersedes="ADR-001")
+    assert "ERROR" in llamar("propose_decision", project="demo", title="Usar W", decision="d", rationale="r",
+                             supersedes="ADR-099")
+    llamar("propose_decision", project="demo", title="Usar V", decision="d", rationale="r")
+    llamar("accept_decision", project="demo", id=["ADR-002", "ADR-003"], user_quote="sí, ambas")
     # objetivos
     llamar("add_objective", project="demo", title="Bajar latencia", metric="p95 < 100ms",
            context="c", user_quote="fijar latencia < 100ms")
@@ -183,7 +188,6 @@ def test_respuestas_de_las_herramientas_sin_adr(srv, proyecto, entorno):
     llamar("create_task", project="demo", title="Hacer Y", goal="g", acceptance_criteria="c", decisions="ADR-001",
            resolves="P-001", delegation="required")
     llamar("create_task", project="demo", title="Hacer Y", goal="g", acceptance_criteria="c")     # idempotente
-    llamar("read_task", project="demo", id="T-001")
     llamar("amend_task", project="demo", id="T-001", additional_criteria="más", delegation="off")
     llamar("update_task", project="demo", id="T-001", status="in_progress")
     llamar("update_task", project="demo", id="T-001", status="in_review", result="Hecho.")        # sin Workers
@@ -192,7 +196,7 @@ def test_respuestas_de_las_herramientas_sin_adr(srv, proyecto, entorno):
     llamar("request_changes", project="demo", id="T-001", findings="f")
     llamar("update_task", project="demo", id="T-001", status="in_progress")
     llamar("update_task", project="demo", id="T-001", status="merged")
-    llamar("list_tasks", project="demo", include_closed=True)
+    llamar("list_documents", project="demo", folder=".project/tasks", include_closed=True)
     # documentos
     llamar("read_document", project="demo", path="T-001")
     llamar("read_document", project="demo", path="ADR-001-no-existe.md")

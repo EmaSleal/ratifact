@@ -32,10 +32,11 @@ def test_ciclo_de_una_tarea(srv, proyecto):
     srv.update_task(project="demo", id="T-001", status="in_review", result="740/740 verdes", commit="abc123")
     texto = next((proyecto["mem"] / "tasks").glob("T-001*.md")).read_text()
     assert "status: in_review" in texto and "740/740 verdes" in texto and "commit: abc123" in texto
-    assert "[in_review] Ranuras de forma" in srv.list_tasks(project="demo")
+    assert "T-001 · in_review · t-001-ranuras-de-forma · Ranuras de forma" in srv.list_documents(
+        project="demo", folder=".project/tasks")
     srv.update_task(project="demo", id="T-001", status="merged")
-    assert srv.list_tasks(project="demo") == "(no tasks)"
-    assert "[merged]" in srv.list_tasks(project="demo", include_closed=True)
+    assert srv.list_documents(project="demo", folder=".project/tasks").startswith("(no open tasks;")
+    assert "T-001 · merged · " in srv.list_documents(project="demo", folder=".project/tasks", include_closed=True)
 
 
 def test_sesion_e_indice(srv, proyecto):
@@ -84,7 +85,7 @@ def test_devolver_tarea_deja_revision_estructurada(srv, proyecto):
     assert "**Findings**\nCriterio 3 falla" in cuerpo
     assert "**Additional criteria**\n6. 409 con mensaje fijo" in cuerpo
     assert cuerpo.index("652 verdes") < cuerpo.index("### Review 1")      # historial en orden
-    assert "[changes_requested] Tope NC" in srv.list_tasks(project="demo")
+    assert "T-001 · changes_requested · t-001-tope-nc · Tope NC" in srv.list_documents(project="demo", folder=".project/tasks")
     assert log_git(proyecto["mem"])[0] == "memoria: T-001 → changes_requested (review 1)"
     # segunda vuelta: el agente corrige y vuelve a revisión; una nueva devolución numera la revisión 2
     srv.update_task(project="demo", id="T-001", status="in_progress")
