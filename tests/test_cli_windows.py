@@ -17,6 +17,10 @@ def windows_sin_fcntl(monkeypatch):
         monkeypatch.delitem(sys.modules, f"ratifact.{nombre}", raising=False)
 
 
+MENSAJE = ("ratifact: native Windows is not supported yet; ratifact works on Linux, macOS and inside WSL on Windows, "
+           "so install it inside WSL (see the Supported platforms section of the README).")
+
+
 @pytest.mark.parametrize("argv", SUBCOMANDOS)
 def test_windows_subcomando_termina_con_mensaje(windows_sin_fcntl, capsys, argv):
     with pytest.raises(SystemExit) as e:
@@ -24,7 +28,7 @@ def test_windows_subcomando_termina_con_mensaje(windows_sin_fcntl, capsys, argv)
     assert e.value.code not in (0, None)
     err = capsys.readouterr().err
     assert len(err.strip().splitlines()) == 1
-    assert "native Windows is not supported yet" in err and "Linux and macOS" in err and "README" in err
+    assert (err.strip() == MENSAJE)
 
 
 def test_windows_version_y_help_siguen_funcionando(windows_sin_fcntl, capsys):

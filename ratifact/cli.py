@@ -41,7 +41,8 @@ def _parser() -> argparse.ArgumentParser:
     return ap
 
 
-_MENSAJE_WINDOWS = ("ratifact: native Windows is not supported yet; ratifact works on Linux and macOS "
+_MENSAJE_WINDOWS = ("ratifact: native Windows is not supported yet; ratifact works on Linux, macOS "
+                    "and inside WSL on Windows, so install it inside WSL "
                     "(see the Supported platforms section of the README).")
 
 
