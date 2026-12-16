@@ -546,7 +546,9 @@ vive en `ratifact/`; ningún módulo supera 300 líneas y no hay importaciones c
 | `ratifact/plantillas.py` | `PLANTILLA_INSTRUCCIONES`, `PLANTILLA_AGENTES` y `TEXTO_CIERRE`. |
 | `ratifact/prompts.py` | Prompts `start` y `close` (antes `inicio` y `cierre`). |
 | `ratifact/integraciones/` | Integraciones opcionales: `base.py` (descriptor `Integracion`, `FASES`), un módulo por integración (`codegraph.py`, `gentle_ai.py`, `engram.py`) y `registro.py` (`INTEGRACIONES`, detección en disco en cada llamada, guía para `get_context`/`create_task`/`update_task` y el parseo de `integraciones`). Agregar una = un módulo + registrarlo. Nunca llama a otros MCP. |
-| `ratifact/herramientas/contexto_documentos.py` | `list_projects`, `get_context`, `search`, `list_documents`, `read_document`, `create_document`, `update_document`, `update_index`. |
+| `ratifact/herramientas/contexto_documentos.py` | `list_projects`, `get_context` y sus ayudas (`_aviso_indice`, `_cabecera`). |
+| `ratifact/herramientas/contexto_busqueda.py` | `search`, `list_documents` y el recorrido de archivos del proyecto (`_archivos_proyecto`, `_listar`). |
+| `ratifact/herramientas/documentos_edicion.py` | `read_document`, `create_document`, `update_document`, `update_index` y `_escribir_documento`. |
 | `ratifact/herramientas/decisiones.py` | `propose_decision`, `accept_decision`, `accept_decisions`, `review_proposals`, `decide_proposals`, `reject_decision`, `supersede_decision`. |
 | `ratifact/herramientas/objetivos.py` | `add_objective`, `close_objective`. |
 | `ratifact/herramientas/pendientes_sesiones.py` | `add_pending`, `classify_pending`, `close_pending`, `log_session`. |
