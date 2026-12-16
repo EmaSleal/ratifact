@@ -72,6 +72,8 @@ def _validar_decisiones(proyecto: str, decisiones: str) -> str:
 def _validar_resuelve(proyecto: str, resuelve: str) -> list[tuple[str, bool]]:
     """`resuelve` de registrar_tarea (ADR-027): cada id debe existir y estar abierto; si no, ErrorMemoria con todos los
     inválidos (y no se escribe nada)."""
+    if re.search(r"\(\s*parcial\s*\)", resuelve, re.I):
+        raise ErrorMemoria("Invalid `resolves`: use \"(partial)\" to mark a partial item; nothing was created.")
     ids = _ids_resuelve(resuelve)
     abiertos = _pendientes_abiertos(proyecto)
     existentes = {r.id for r in _registros_en(proyecto, "P")}

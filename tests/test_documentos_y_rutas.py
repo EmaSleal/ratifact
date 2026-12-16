@@ -8,7 +8,7 @@ def test_crear_y_modificar_son_herramientas_distintas(srv, proyecto):
     assert "create_document" in srv.update_document(project="demo", path="docs/nuevo.md", content="x")
     assert "(create)" in srv.create_document(project="demo", path="docs/nuevo.md", content="hola")
     assert "already exists" in srv.create_document(project="demo", path="docs/nuevo.md", content="otra vez")
-    assert "(append)" in srv.update_document(project="demo", path="docs/nuevo.md", content="mundo", mode="anexar")
+    assert "(append)" in srv.update_document(project="demo", path="docs/nuevo.md", content="mundo", mode="append")
     assert srv.update_document(project="demo", path="docs/nuevo.md", content="z", mode="crear").startswith("ERROR:")
     assert (proyecto["repo"] / "docs" / "nuevo.md").read_text() == "hola\n\nmundo\n"
     assert log_git(proyecto["repo"])[0].startswith("memoria: anexar docs/nuevo.md")

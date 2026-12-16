@@ -167,12 +167,12 @@ def test_privacidad_no_imprime_contenido_ni_rutas(m, mundo):
     escribir(mundo["sesion"], [uso("a", f"{c}/ruta_secreta.py", c, offset=1, limit=3),
                                res("a", numerado(5, SENTINELA), c)])
     env = {**os.environ, "CLAUDE_CONFIG_DIR": str(mundo["base"].parent)}
-    p = subprocess.run([sys.executable, str(SCRIPT), "lecturas", "--dias", "1"], capture_output=True, text=True,
+    p = subprocess.run([sys.executable, str(SCRIPT), "lecturas", "--days", "1"], capture_output=True, text=True,
                        env=env)
     assert p.returncode == 0 and SENTINELA not in p.stdout + p.stderr
     assert "ruta_secreta" not in p.stdout
-    p = subprocess.run([sys.executable, str(SCRIPT), "lecturas", "--dias", "1", "--base", str(mundo["base"]),
-                        "--proyecto", c, "--rutas"], capture_output=True, text=True)
+    p = subprocess.run([sys.executable, str(SCRIPT), "lecturas", "--days", "1", "--base", str(mundo["base"]),
+                        "--project", c, "--rutas"], capture_output=True, text=True)
     assert SENTINELA not in p.stdout + p.stderr and "ruta_secreta.py" in p.stdout
     assert f"{c}/" not in p.stdout          # relative to the project
 
@@ -286,7 +286,7 @@ def test_bash_otros_y_codigo_por_bash_sin_ruta(m, mundo):
     informe = m.informe_lecturas(g, Counter(), False, [])
     assert "código leído por Bash: calls=2 chars=300" in informe and "otros: calls=" in informe
     env = {**os.environ, "CLAUDE_CONFIG_DIR": str(mundo["base"].parent)}
-    p = subprocess.run([sys.executable, str(SCRIPT), "lecturas", "--dias", "1", "--rutas"], capture_output=True,
+    p = subprocess.run([sys.executable, str(SCRIPT), "lecturas", "--days", "1", "--rutas"], capture_output=True,
                        text=True, env=env)
     assert p.returncode == 0 and SENTINELA not in p.stdout and "mod.py" not in p.stdout
 

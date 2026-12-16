@@ -109,12 +109,6 @@ Without any variable, the configuration is `~/.config/ratifact/projects.json` if
 `~/.config/memoria-proyectos/projects.json`. The MCP server key (`memoria-proyectos`) did not change in this release;
 The `ratifact` key replaces it (below).
 
-## What still accepts the old Spanish values (until 1.1)
-
-- `update_document` modes `reemplazar` / `anexar` (now `replace` / `append`).
-- `(parcial)` in `resolves` (now `(partial)`).
-- v1 memory paths (`.project/tareas/…`, `.project/acuerdos.md`, …), translated and flagged.
-
 Tool and parameter **names** have no Spanish aliases: a client with the old instructions fails with an unknown tool.
 
 ## Removed in 1.1
@@ -122,6 +116,13 @@ Tool and parameter **names** have no Spanish aliases: a client with the old inst
 - Status values are English only: `update_task` rejects the old Spanish names (`pendiente`, `en_curso`, ...) with an
   error that lists the valid ones. Old memories are still read and migrated.
 - `ratifact report` options are `--days` / `--project` only.
+- `update_document` modes are `replace` / `append` only: `reemplazar` / `anexar` are rejected with an error that lists the
+  valid ones.
+- `resolves` in `create_task` marks partial items with `(partial)` only: `(parcial)` is rejected with an error. Old
+  memories that still say `(parcial)` are read and migrated.
+- v1 memory paths (`.project/tareas/…`, `.project/acuerdos.md`, …) are no longer translated: use the v2 paths. A v1
+  memory is migrated on first access.
+- The measuring script `scripts/medir_estructura.py` takes `--days` / `--project` only (not `--dias` / `--proyecto`).
 
 ## Name mapping
 

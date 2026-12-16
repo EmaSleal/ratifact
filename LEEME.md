@@ -318,7 +318,7 @@ siempre `request_changes`. El parámetro `status` solo acepta los valores en ing
 la lista de los válidos.
 
 Pendientes que resuelve una tarea: `create_task(..., resolves="P-001 (partial)")` — ids separados por
-coma, cada uno opcionalmente con `(parcial)` o `(partial)` (sin distinguir mayúsculas ni espacios; `p-1` vale como `P-001`). Cada id
+coma, cada uno opcionalmente con `(partial)` (sin distinguir mayúsculas ni espacios; `p-1` vale como `P-001`; el marcador `(parcial)` se retiró y se rechaza). Cada id
 debe existir y estar abierto; si alguno no, la herramienta lo rechaza nombrando los inválidos y no escribe nada. Se guarda
 en el frontmatter (`resolves: P-001 (partial)`) y como sección "## Resolves" de la tarea; sin `resolves`, ni
 campo ni sección. Al marcar la tarea `merged`, la respuesta recuerda cada pendiente declarado que siga abierto: los completos
