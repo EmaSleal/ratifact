@@ -16,6 +16,11 @@ Variables de entorno: `RATIFACT_CONFIG` (projects.json), `RATIFACT_LOG` (telemet
 proyectos) y `RATIFACT_CLAUDE_CODE_TEMP` (carpeta temporal de Claude Code que revisa `ratifact doctor`; sin ella se resuelve en orden: `CLAUDE_CODE_TMPDIR` no vacía → `<valor>/claude-<uid>`; en Linux, `TMPDIR` no vacía → `<valor>/claude-<uid>`; si no, `/tmp/claude-<uid>`; doctor muestra la carpeta y la regla usada, y la ubicación sigue la documentación de Claude Code para macOS y Linux, Windows no está cubierto). Son las únicas variables que lee el servidor: cualquier `MEMORIA_PROYECTOS_*` residual se ignora con un aviso en stderr y la reporta `ratifact doctor`. Sin `RATIFACT_CONFIG`, la configuración es siempre `~/.config/ratifact/projects.json`.
 
 ## 0. Comando `ratifact` (instalación fija)
+
+Plataformas soportadas: Linux, macOS y Windows a través de WSL (instalar ratifact dentro de WSL, con los repositorios en
+el sistema de archivos de WSL, no en `/mnt/c`). Windows nativo todavía no está soportado: en Windows nativo `ratifact`
+se detiene con un mensaje que apunta a WSL (`--help` y `--version` siguen funcionando).
+
 El repositorio es un paquete instalable (`pyproject.toml`, MIT). `uv tool install ratifact` (desde PyPI) o
 `uv tool install ~/Projects/.memoria-proyectos` (desde la copia local) instala una copia fija (no editable) y deja el
 ejecutable `~/.local/bin/ratifact`; después de cada integración en main: `uv tool install --reinstall
@@ -262,9 +267,9 @@ cambio: integrar en main → `uv tool install --reinstall ~/Projects/.memoria-pr
   Solo cuenta como servidor el proceso con ese registro: el envoltorio con el que Claude Desktop en Linux lanza el
   MCP (su padre, que también muestra `ratifact serve` en la línea de comando, sin registro) se muestra dentro de la
   entrada de su servidor ("wrapper <pid>, <cliente>"), y cualquier otro proceso sin registro se lista aparte como
-  "Unregistered processes" y no cuenta. doctor también avisa si corre en Windows nativo (no soportado:
-  instalar ratifact dentro de WSL2, con los repositorios en el sistema de archivos de WSL, no en `/mnt/c`), indica
-  cuando corre dentro de WSL y advierte de un repositorio registrado bajo `/mnt/` (lento y con diferencias de git).
+  "Unregistered processes" y no cuenta. En Windows nativo la CLI se detiene con el mensaje de plataforma antes de ejecutar
+  cualquier subcomando, así que doctor no llega a correr allí; dentro de WSL doctor lo indica y advierte de un
+  repositorio registrado bajo `/mnt/` (lento y con diferencias de git).
 - El autodiagnóstico del servidor funciona igual: una huella distinta se confirma una vez con el hash de contenido,
   así que reinstalar con el mismo código no dispara el aviso ni el rechazo de `in_progress`.
 

@@ -23,6 +23,12 @@ validated with Codex CLI; see [Known limitations on Codex](#known-limitations-on
 
 Linux and macOS (Windows through WSL). Python 3.10 or newer. Spanish documentation: [LEEME.md](https://github.com/EmaSleal/ratifact/blob/main/LEEME.md).
 
+## Supported platforms
+
+Linux, macOS and Windows through WSL (install ratifact inside WSL, with the repositories on the WSL filesystem, not
+under `/mnt/c`). Native Windows is not supported yet: on native Windows `ratifact` stops with a message that points
+to WSL (`--help` and `--version` still work). Python 3.10 or newer.
+
 ## Install
 
 ```
@@ -322,9 +328,9 @@ What reveals a drift:
   Only a process with that record counts as a server: the wrapper through which Claude Desktop on Linux launches the
   MCP (its parent, also `ratifact serve` on the command line, without a record) is shown inside its server's entry
   ("wrapper <pid>, <client>"), and any other process without a record is listed apart as "Unregistered processes" and
-  not counted. doctor also warns when it runs on native Windows (not supported: install ratifact inside WSL2,
-  with the repositories on the WSL filesystem, not under `/mnt/c`), notes when it runs inside WSL, and warns about a
-  registered repository under `/mnt/` (slow, with git differences).
+  not counted. On native Windows the CLI stops with the platform message before running any
+  subcommand, so doctor never runs there; inside WSL doctor notes it, and it warns about a registered repository
+  under `/mnt/` (slow, with git differences).
 - The server's own check works the same way: a changed fingerprint is confirmed by the content hash once, so a
   reinstall with identical code does not trigger the warning or the `in_progress` refusal.
 
