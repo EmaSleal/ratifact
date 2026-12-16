@@ -1,4 +1,4 @@
-"""T-011 (v1 paso 2): amend_task (ADR-021), read_task (ADR-031), variables RATIFACT_* con respaldo, telemetría y
+"""T-011 (v1 paso 2): amend_task (ADR-021), el resumen de tarea (ADR-031), variables RATIFACT_* con respaldo, telemetría y
 analizar_uso con nombres ingleses, modos de update_document y textos en inglés."""
 import datetime as dt
 import json
@@ -99,7 +99,7 @@ def test_amend_de_tarea_vieja_sin_how_to_verify(srv, proyecto):
     assert texto.index("## Amendments") < texto.index("## Result")
 
 
-# ───────────────────────── read_task (ADR-031) ─────────────────────────
+# ───────────────────────── resumen de tarea (ADR-031) ─────────────────────────
 
 SPEC = """# T-025 — Bloqueo fiscal
 
@@ -164,9 +164,11 @@ def _rangos(salida: str) -> list[tuple[str, int, int, int]]:
             for m in re.finditer(r"^- (### .+?) · lines (\d+)–(\d+) · ([\d,]+) chars$", salida, re.M)]
 
 
-def test_read_task_devuelta_trae_spec_enmiendas_ultima_review_e_indice(srv, proyecto):
+def test_resumen_de_tarea_devuelta_trae_spec_enmiendas_ultima_review_e_indice(srv, proyecto):
     ruta = _t025(proyecto["mem"], "changes_requested")
-    salida = srv.read_task(project="demo", id="T-25")
+    salida = srv.read_document(project="demo", path="T-25")
+    aviso, _, salida = salida.partition("\n")             # una tarea sin rango trae una línea de aviso delante
+    assert aviso.startswith("Task file: showing the working brief.")
     assert salida.startswith("(→ .project/tasks/T-025-bloqueo-fiscal.md)\n---\nid: T-025\n")
     for parte in ("## Goal", "1. Criterio uno.", "## Out of scope", "## Notes", "### Amendment 1 · 2026-10-17 12:00",
                   "3. Criterio enmendado.", "## How to verify"):
@@ -183,46 +185,47 @@ def test_read_task_devuelta_trae_spec_enmiendas_ultima_review_e_indice(srv, proy
         assert bloque.splitlines()[0] == cabecera and len(bloque) == tam
         assert next(l for l in lineas[hasta:] if l.strip()).startswith("### ")   # sin huecos entre bloques
     assert 'read_document("demo", ".project/tasks/T-025-bloqueo-fiscal.md", from_line, to_line)' in salida
-    assert len(salida) < len(ruta.read_text())
+    assert len(salida) < len(ruta.read_text()) + len(aviso)
 
 
 @pytest.mark.parametrize("estado", ["in_review", "failed"])
-def test_read_task_en_revision_o_fallida_trae_el_ultimo_resultado(srv, proyecto, estado):
+def test_resumen_de_tarea_en_revision_o_fallida_trae_el_ultimo_resultado(srv, proyecto, estado):
     _t025(proyecto["mem"], estado, HISTORIA[:3])
-    salida = srv.read_task(project="demo", id="T-025")
+    salida = srv.read_document(project="demo", path="T-025")
     assert "## Result — latest Result (lines " in salida and "resultado-dos" in salida and "652 verdes" in salida
     assert "### Commit 4f24548: rojo" in salida           # los títulos internos del resultado no cortan el bloque
     assert [h for h, *_ in _rangos(salida)] == ["### 2026-10-17 · in_review",
                                                  "### Review 1 · 2026-10-17 · changes_requested"]
 
 
-def test_read_task_en_curso_tras_una_review_la_incluye(srv, proyecto):
+def test_resumen_de_tarea_en_curso_tras_una_review_la_incluye(srv, proyecto):
     _t025(proyecto["mem"], "in_progress")
-    salida = srv.read_task(project="demo", id="T-025")
+    salida = srv.read_document(project="demo", path="T-025")
     assert "## Result — latest Review" in salida and "revision-dos" in salida and len(_rangos(salida)) == 3
 
 
-def test_read_task_sin_resultados(srv, proyecto):
+def test_resumen_de_tarea_sin_resultados(srv, proyecto):
     _nueva(srv)
-    salida = srv.read_task(project="demo", id="T-001")
+    salida = srv.read_document(project="demo", path="T-001")
     assert salida.endswith("## Result\n(no result yet)") and "## Acceptance criteria\n\n1. original" in salida
     assert "(filled in by the coding agent when done)" not in salida
 
 
-def test_read_task_merged_solo_indice(srv, proyecto):
+def test_resumen_de_tarea_merged_solo_indice(srv, proyecto):
     _t025(proyecto["mem"], "merged")
-    salida = srv.read_task(project="demo", id="T-025")
+    salida = srv.read_document(project="demo", path="T-025")
     assert "## Result —" not in salida and len(_rangos(salida)) == 4
 
 
-def test_read_task_id_inexistente(srv, proyecto):
-    assert srv.read_task(project="demo", id="T-099") == "ERROR: T-099 does not exist."
+def test_resumen_de_tarea_id_inexistente(srv, proyecto):
+    assert srv.read_document(project="demo", path="T-099") == \
+        "ERROR: T-099 does not exist; there are no records in .project/tasks yet."
 
 
-def test_read_task_muestra_la_enmienda_escrita_por_amend(srv, proyecto):
+def test_resumen_de_tarea_muestra_la_enmienda_escrita_por_amend(srv, proyecto):
     _nueva(srv)
     srv.amend_task(project="demo", id="T-001", additional_criteria="2. extra")
-    assert "### Amendment 1 · " in srv.read_task(project="demo", id="T-001")
+    assert "### Amendment 1 · " in srv.read_document(project="demo", path="T-001")
 
 
 # ───────────────────────── update_task merged: recordatorio de parciales (P-016) ─────────────────────────
@@ -257,8 +260,10 @@ def test_modo_invalido(srv, proyecto):
 def test_instrucciones_y_bloque_con_nombres_nuevos(srv, proyecto):
     salida = srv.project_instructions(project="demo")
     for nombre in ("get_context", "propose_decision", "accept_decision", "add_pending", "create_task", "amend_task",
-                   "read_task", "request_changes", "/run-task T-NNN", "$run-task T-NNN"):
+                   "list_documents", "read_document", "request_changes", "/run-task T-NNN", "$run-task T-NNN"):
         assert nombre in salida, nombre
+    for retirada in ("read_task", "accept_decisions", "list_tasks", "init_memory"):      # retiradas en 1.1
+        assert retirada not in salida, retirada
     for viejo in HERRAMIENTAS_V0:
         assert not re.search(rf"\b{viejo}\b", salida), viejo
 

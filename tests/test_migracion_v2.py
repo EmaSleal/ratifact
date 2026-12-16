@@ -179,7 +179,7 @@ def test_cambios_sin_commit_impiden_migrar_y_no_tocan_nada(srv, proyecto_v1):
     mem = proyecto_v1["mem"]
     (mem / "INDEX.md").write_text("editado a mano\n")
     antes = foto(mem)
-    salida = srv.list_tasks(project="demo")
+    salida = srv.list_documents(project="demo", folder=".project/tasks")
     assert salida.startswith("ERROR:") and "uncommitted changes" in salida and "INDEX.md" in salida
     assert foto(mem) == antes and _git(mem, "tag") == "" and log_git(mem) == ["memoria v1"]
 
@@ -260,8 +260,8 @@ def test_reversible_con_git_checkout_pre_v2(srv, proyecto_v1):
 
 
 def test_herramienta_de_solo_lectura_tambien_migra(srv, proyecto_v1):
-    salida = srv.list_tasks(project="demo")
-    assert "migrated to schema v2" in salida and "**T-002** [todo] Tarea nueva" in salida
+    salida = srv.list_documents(project="demo", folder=".project/tasks")
+    assert "migrated to schema v2" in salida and "T-002 · todo · t-002-tarea-nueva · Tarea nueva" in salida
 
 
 # ───────────────────────── memorias reales (solo copias; se omite si no están) ─────────────────────────

@@ -8,7 +8,7 @@ from pathlib import Path
 from ratifact.app import _ejecutar, herramienta
 from ratifact.busqueda import _resultados
 from ratifact.catalogo import _es_carpeta_de_registros, _linea_compacta, _registros_en
-from ratifact.config import CARPETAS_IGNORADAS, MEM, _es_repo, _mem, _raiz, _ruta_segura
+from ratifact.config import CARPETAS_IGNORADAS, MEM, ErrorMemoria, _es_repo, _mem, _raiz, _ruta_segura
 from ratifact.listado import _listado
 
 
@@ -56,20 +56,25 @@ def search(project: str, query: str, max_results: int = 20) -> str:
 
 
 @herramienta
-def list_documents(project: str, folder: str = "docs") -> str:
+def list_documents(project: str, folder: str = "docs", include_closed: bool = False) -> str:
     """Lists files (with size) under a project folder.
     In .project/decisions, objectives, pending and tasks it lists one record per line: "ID · status · title" (title cut at 100
     characters with "…", no path; pass the ID to read_document). Other files in those folders show path and size.
+    In .project/tasks each line is "ID · status · branch · title" ("branch in repo/" in multi-repo projects) and only
+    open tasks are listed; `include_closed=True` also lists merged and discarded ones (only valid for that folder).
     If the full listing is too large, it is summarized by levels: unexpanded folders with their file count
     ("module/ (38 files)"); ask for a more specific `folder` to see the detail."""
-    proyecto, carpeta = project, folder
+    proyecto, carpeta, cerradas = project, folder, include_closed
 
-    return _ejecutar(lambda: _listar(proyecto, carpeta))
+    return _ejecutar(lambda: _listar(proyecto, carpeta, cerradas))
 
 
-def _listar(proyecto: str, carpeta: str) -> str:
+def _listar(proyecto: str, carpeta: str, cerradas: bool = False) -> str:
     base = _ruta_segura(proyecto, carpeta)
     prefijo = _es_carpeta_de_registros(carpeta)
+    if cerradas and prefijo != "T":
+        raise ErrorMemoria("`include_closed` only applies to the tasks folder (.project/tasks); "
+                           f"'{carpeta}' has no closed tasks to include.")
     en_memoria = carpeta.split("/")[0] == MEM
     repo = _mem(proyecto) if en_memoria else _raiz(proyecto)
     archivos = [p for p in _archivos_proyecto(repo, usar_git=not en_memoria) if p == base or base in p.parents]
@@ -78,6 +83,11 @@ def _listar(proyecto: str, carpeta: str) -> str:
         vistos = {r.ruta.rsplit("/", 1)[1] for r in registros}
         otros = [f"{carpeta.rstrip('/')}/{p.relative_to(base)}  ({p.stat().st_size} B)" for p in archivos
                  if p.relative_to(base).as_posix() not in vistos]
+        if prefijo == "T" and not cerradas:
+            abiertas = [r for r in registros if r.estado not in ("merged", "discarded")]
+            if registros and not abiertas and not otros:
+                return "(no open tasks; include_closed=True also lists the closed ones)"
+            registros = abiertas
         return "\n".join([_linea_compacta(r) for r in registros] + otros) or "(empty)"
     entradas = [(p.relative_to(base).as_posix(), p.stat().st_size) for p in archivos]
     return _listado(carpeta, entradas) or "(empty)"

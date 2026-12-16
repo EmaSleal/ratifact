@@ -81,7 +81,7 @@ def test_cadena_de_migraciones_en_orden(srv, proyecto_v1, monkeypatch):
 def test_un_cambio_futuro_desde_v2_conserva_el_idioma(srv, proyecto, monkeypatch):
     monkeypatch.setattr(esquema, "VERSION_ESQUEMA", 3)
     monkeypatch.setattr(esquema, "MIGRACIONES", {**srv.MIGRACIONES, 3: lambda mem: []})
-    srv.list_tasks(project="demo")
+    srv.list_documents(project="demo", folder=".project/tasks")
     assert json.loads((proyecto["mem"] / "schema.json").read_text()) == {"version": 3, "content_language": "en"}
     assert log_git(proyecto["mem"])[0] == "memory: migrate schema v2 → v3"
 
@@ -91,7 +91,7 @@ def test_memoria_mas_nueva_que_el_servidor_no_se_toca(srv, proyecto):
     (mem / "schema.json").write_text(json.dumps({"version": srv.VERSION_ESQUEMA + 1, "content_language": "en"}))
     antes = log_git(mem)
     for salida in (srv.propose_decision(project="demo", title="A", decision="d", rationale="j"),
-                   srv.get_context(project="demo"), srv.list_tasks(project="demo")):
+                   srv.get_context(project="demo"), srv.list_documents(project="demo", folder=".project/tasks")):
         assert salida.startswith("ERROR:") and "Update ratifact" in salida
     assert log_git(mem) == antes and not list((mem / "decisions").glob("ADR-*.md"))
 

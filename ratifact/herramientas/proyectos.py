@@ -1,5 +1,5 @@
-"""Herramientas de alta y mantenimiento de proyectos: init_memory, project_instructions, register_project y
-update_project."""
+"""Herramientas de alta y mantenimiento de proyectos: project_instructions, register_project (que también inicializa la
+memoria de un proyecto registrado que no la tiene) y update_project."""
 from __future__ import annotations
 
 import json
@@ -22,11 +22,9 @@ from ratifact.registros import _commit, _escribir_atomico, _regenerar_vistas
 from ratifact.vocabulario import CARPETAS_V1
 
 
-@herramienta
-def init_memory(project: str) -> str:
-    """Creates the empty .project/ structure of a registered project (idempotent), in the current schema (v2:
-    decisions/, pending/, sessions/, tasks/, content_language "en")."""
-    proyecto = project
+def _inicializar_memoria(proyecto: str) -> str:
+    """Crea la estructura .project/ vacía de un proyecto registrado (idempotente) en el esquema vigente (v2:
+    decisions/, pending/, sessions/, tasks/, content_language "en"). Devuelve "Memory initialized · commit …" o ERROR."""
 
     def f():
         with _bloqueo(proyecto):
@@ -64,7 +62,9 @@ def project_instructions(project: str) -> str:
 def register_project(name: str, path: str, memory: str = "", tests: str = "",
                      main_branch: str = "", size_baseline: str = "") -> str:
     """Registers a project: adds it to projects.json, initializes its memory (its own git repo) and returns the
-    instructions to paste into Claude and into CLAUDE.md/AGENTS.md. `path`: the code folder (must exist inside the
+    instructions to paste into Claude and into CLAUDE.md/AGENTS.md. If `name` is already registered but its memory
+    folder is missing or empty, it only initializes that memory (the other arguments are ignored; change them with
+    update_project) and returns the instructions; if the memory exists it is an error. `path`: the code folder (must exist inside the
     projects folder). `memory`: optional; by default <projects folder>/.ratifact/<name>, outside the code
     repository. `tests`: command to run the tests; if omitted it is detected (Maven, Gradle, npm/pnpm/yarn, Godot,
     pytest, cargo, go). `main_branch`: optional main branch name (defaults to trying main and master); valid git branch
@@ -80,7 +80,14 @@ def register_project(name: str, path: str, memory: str = "", tests: str = "",
         base = _linea_base.validar_ruta_base(size_baseline) if size_baseline.strip() else ""
         proyectos = _proyectos() if CONFIG.exists() else {}
         if nombre in proyectos:
-            raise ErrorMemoria(f"'{nombre}' is already registered. Use project_instructions('{nombre}').")
+            mem = _mem(nombre)
+            if mem.is_dir() and any(mem.iterdir()):
+                raise ErrorMemoria(f"'{nombre}' is already registered. Use project_instructions('{nombre}').")
+            resultado = _inicializar_memoria(nombre)
+            if resultado.startswith("ERROR") or "git failed" in resultado:
+                raise ErrorMemoria(f"Could not initialize the memory of '{nombre}'. {resultado}")
+            return (f"'{nombre}' was already registered but its memory was missing; only the memory was "
+                    f"initialized (nothing else changed).\n{resultado}\n\n{_instrucciones(nombre)}")
         m = Path(memoria).expanduser().resolve() if memoria else BASE_PROYECTOS / ".ratifact" / nombre
         if m != BASE_PROYECTOS and BASE_PROYECTOS not in m.parents:
             raise ErrorMemoria(f"The memory must be inside {BASE_PROYECTOS}.")
@@ -101,7 +108,7 @@ def register_project(name: str, path: str, memory: str = "", tests: str = "",
         proyectos[nombre] = entrada
         CONFIG.parent.mkdir(parents=True, exist_ok=True)
         _escribir_atomico(CONFIG, json.dumps(proyectos, indent=2, ensure_ascii=False) + "\n")
-        resultado = init_memory(project=nombre)
+        resultado = _inicializar_memoria(nombre)
         if resultado.startswith("ERROR") or "git failed" in resultado:
             if anterior is None:     # deshacer el alta: no dejar proyectos a medio registrar
                 CONFIG.unlink()

@@ -1,5 +1,5 @@
 """Regla de idioma del usuario (P-035): una sola constante, reutilizada por las instructions del servidor, las
-respuestas de read_task y update_task(in_progress) y comprobada contra la skill run-task. Sin dependencias."""
+respuestas de read_document sobre una tarea y update_task(in_progress) y comprobada contra la skill run-task. Sin dependencias."""
 from __future__ import annotations
 
 REGLA_IDIOMA = (
@@ -12,7 +12,7 @@ REGLA_IDIOMA = (
 
 
 def linea_contenido(codigo: str) -> str:
-    """Línea "Content language: <código> …" de get_context; la reutilizan read_task y update_task(in_progress)."""
+    """Línea "Content language: <código> …" de get_context; la reutilizan el resumen de tarea y update_task(in_progress)."""
     return (f"Content language: {codigo} — write the content of the records you save (decisions, pending items, "
             "tasks, sessions, INDEX) in this language; the conversation stays in the user's language.")
 
@@ -27,5 +27,5 @@ REGLA_IDIOMA_CORTA = ("Language rule: talk to the user in the language of their 
 
 
 def bloque_idioma_corto(codigo: str) -> str:
-    """Línea de idioma del contenido más la regla corta, solo para read_task."""
+    """Línea de idioma del contenido más la regla corta, solo para el resumen de tarea."""
     return linea_contenido(codigo) + "\n" + REGLA_IDIOMA_CORTA

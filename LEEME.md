@@ -2,7 +2,7 @@
 
 English: [README.md](README.md) (qué es, instalación, primer proyecto, /run-task, comandos, integraciones, upgrade).
 
-Servidor MCP local (31 herramientas): comando `ratifact serve` (paquete instalable, sección 0). Proyectos registrados: `projects.json`.
+Servidor MCP local (27 herramientas): comando `ratifact serve` (paquete instalable, sección 0). Proyectos registrados: `projects.json`.
 Desde la v1 el contrato está en inglés: herramientas, parámetros, descripciones y respuestas
 (`docs/v1-english-naming.md`). Pasos para usuarios existentes después de actualizar: `docs/upgrade-v1.md`.
 
@@ -10,7 +10,7 @@ Desde la v1 el contrato está en inglés: herramientas, parámetros, descripcion
 `.project/objectives/` (`OBJ-NNN`), registrados con `add_objective` solo con las palabras literales del usuario y una
 métrica concreta, y cerrados como `achieved` o `dropped` con `close_objective` (sin reapertura). Los objetivos activos
 aparecen en `get_context` antes de los pendientes abiertos, y las tareas pueden vincularse a un objetivo activo con
-`create_task(..., objective="OBJ-NNN")` (visible junto al Goal en `read_task`).
+`create_task(..., objective="OBJ-NNN")` (visible junto al Goal al leer la tarea con `read_document`).
 
 Variables de entorno: `RATIFACT_CONFIG` (projects.json), `RATIFACT_LOG` (telemetría), `RATIFACT_BASE` (carpeta de
 proyectos) y `RATIFACT_CLAUDE_CODE_TEMP` (carpeta temporal de Claude Code que revisa `ratifact doctor`; sin ella se resuelve en orden: `CLAUDE_CODE_TMPDIR` no vacía → `<valor>/claude-<uid>`; en Linux, `TMPDIR` no vacía → `<valor>/claude-<uid>`; si no, `/tmp/claude-<uid>`; doctor muestra la carpeta y la regla usada, y la ubicación sigue la documentación de Claude Code para macOS y Linux, Windows no está cubierto). Son las únicas variables que lee el servidor: cualquier `MEMORIA_PROYECTOS_*` residual se ignora con un aviso en stderr y la reporta `ratifact doctor`. Sin `RATIFACT_CONFIG`, la configuración es siempre `~/.config/ratifact/projects.json`.
@@ -273,7 +273,7 @@ cambio: integrar en main → `uv tool install --reinstall ~/Projects/.memoria-pr
 
 ## 5. Tareas de código (Claude Desktop → Claude Code)
 Flujo: en Claude Desktop se acuerda un cambio y se registra con `create_task` → queda `.project/tasks/T-NNN.md` →
-en Claude Code, dentro del repositorio, se ejecuta `/run-task T-NNN` (que empieza con `read_task`) → Claude Code crea la rama, implementa, corre las pruebas
+en Claude Code, dentro del repositorio, se ejecuta `/run-task T-NNN` (que empieza leyendo la tarea con `read_document`) → Claude Code crea la rama, implementa, corre las pruebas
 del proyecto ("How to verify") y deja la tarea `in_review` (o `failed`) con el resultado → usted revisa la rama e integra.
 
 `create_task` avisa cuando un archivo de código listado en `files` ya tiene más de 500 líneas en la rama principal
@@ -296,7 +296,7 @@ Claude Code debe tener el MCP registrado (sección 2) para leer y actualizar la 
 
 Las instrucciones del proyecto en claude.ai (`project_instructions`) ya incluyen el flujo: `create_task` con goal,
 criterios verificables, ADR aplicables, archivos y fuera de alcance; el comando `/run-task T-NNN`; `amend_task` para
-ampliar una tarea que todavía no corrió; `list_tasks` y `read_task` para revisar; `request_changes` con findings y
+ampliar una tarea que todavía no corrió; `list_documents` sobre `.project/tasks` y `read_document` con el id de la tarea para revisar; `request_changes` con findings y
 criterios adicionales para pedir correcciones; `merged`/`discarded` solo con confirmación del usuario.
 
 `amend_task(project, id, additional_criteria="", notes="")`: solo para tareas `todo` o `changes_requested`
@@ -305,7 +305,8 @@ criterios adicionales para pedir correcciones; `merged`/`discarded` solo con con
 commit por enmienda; al menos uno de los dos campos; una enmienda idéntica dentro de la ventana de idempotencia
 no se escribe de nuevo.
 
-`read_task(project, id)`: brief de trabajo de una tarea en lugar del archivo completo: frontmatter, spec
+`read_document(project, "T-NNN")` (o con la ruta de la tarea), sin rango: brief de trabajo de una tarea en lugar del
+archivo completo, precedido por una línea que explica cómo obtener el archivo con un rango explícito: frontmatter, spec
 completa (con las enmiendas), estado vigente de cada decisión aplicable al momento de leer (sin modificar la tarea),
 el bloque relevante según el estado (`changes_requested` → la última Review;
 `in_review`/`failed` → el último resultado; `in_progress` → la última Review si es el último bloque) y un índice de una
@@ -361,9 +362,12 @@ de la restricción.
 
 ## 8. Confirmación de decisiones
 Toda decisión nace como propuesta. La única vía a "acordada" es `accept_decision`, que exige la frase literal del
-usuario (`user_quote`, guardada en el ADR) y debe requerir aprobación en cada cliente:
+usuario (`user_quote`, guardada en el ADR) y debe requerir aprobación en cada cliente. `id` puede ser un id o una lista
+de ids (máximo 30, una sola `user_quote`, todo o nada, un solo commit). Si la propuesta se creó con
+`propose_decision(..., supersedes="ADR-NNN")` (id de una decisión aceptada), al aceptarla la anterior pasa a
+`superseded` en el mismo commit y ambas quedan vinculadas (`supersedes` / `superseded_by`):
 - Claude Desktop: Configuración → conectores/MCP → ratifact → `accept_decision` → requiere aprobación.
-- Claude Code: `"mcp__ratifact__accept_decision"` y `"mcp__ratifact__accept_decisions"` en `permissions.ask` de `.claude/settings.json` (`ratifact install` renombra los `mcp__memoria-proyectos__…` existentes).
+- Claude Code: `"mcp__ratifact__accept_decision"` en `permissions.ask` de `.claude/settings.json` (`ratifact install` renombra los `mcp__memoria-proyectos__…` existentes).
 - Pi: sin permisos configurables; la evidencia queda en la sección "Confirmación" del ADR.
 
 ## 9. Revisar propuestas
@@ -376,10 +380,9 @@ modelo. Si la aplicación no soporta formularios (MCP elicitation), la herramien
 
 ## 10. Aprobaciones en Claude Desktop
 Crear registros en la memoria debe pasar por usted; modificar o leer, no. Marque como "requiere aprobación":
-`propose_decision`, `add_pending`, `create_task`, `create_document`, `register_project`, `accept_decision` y
-`accept_decisions`. Las aprobaciones se guardan por nombre de servidor y de herramienta: tras pasar a la clave
+`propose_decision`, `add_pending`, `create_task`, `create_document`, `register_project` y `accept_decision`. Las aprobaciones se guardan por nombre de servidor y de herramienta: tras pasar a la clave
 `ratifact` hay que marcarlas de nuevo; `ratifact install` lo recuerda en sus pasos manuales.
-Deje en "permitir siempre" el resto (lecturas, `read_task`, `amend_task`, `update_document` sobre archivos existentes, `update_task`,
+Deje en "permitir siempre" el resto (lecturas, `amend_task`, `update_document` sobre archivos existentes, `update_task`,
 `update_index`, `log_session`, `reject_decision`, `supersede_decision`). El servidor no tiene herramientas
 para borrar archivos: nada se elimina, solo cambia de estado. En Claude Code no se usan aprobaciones para el código.
 
@@ -549,19 +552,19 @@ vive en `ratifact/`; ningún módulo supera 300 líneas y no hay importaciones c
 | `ratifact/herramientas/contexto_documentos.py` | `list_projects`, `get_context` y sus ayudas (`_aviso_indice`, `_cabecera`). |
 | `ratifact/herramientas/contexto_busqueda.py` | `search`, `list_documents` y el recorrido de archivos del proyecto (`_archivos_proyecto`, `_listar`). |
 | `ratifact/herramientas/documentos_edicion.py` | `read_document`, `create_document`, `update_document`, `update_index` y `_escribir_documento`. |
-| `ratifact/herramientas/decisiones.py` | `propose_decision`, `accept_decision`, `accept_decisions`, `review_proposals`, `decide_proposals`, `reject_decision`, `supersede_decision`. |
+| `ratifact/herramientas/decisiones.py` | `propose_decision`, `accept_decision`, `review_proposals`, `decide_proposals`, `reject_decision`, `supersede_decision`. |
 | `ratifact/herramientas/objetivos.py` | `add_objective`, `close_objective`. |
 | `ratifact/herramientas/pendientes_sesiones.py` | `add_pending`, `classify_pending`, `close_pending`, `log_session`. |
 | `ratifact/estructura.py` | Aviso de archivos de código de más de 500 líneas en `create_task` leyendo la rama principal con git sin tocar el árbol de trabajo. |
 | `ratifact/linea_base.py` | Validación y lectura de `main_branch`/`size_baseline` por proyecto o repositorio, y comparación de línea base para `update_task(..., "in_review")`. |
 | `ratifact/proyectos_aux.py` | Ayudantes de alta y actualización de proyectos: detección del comando de pruebas, instrucciones y validación de rutas. |
-| `ratifact/herramientas/tareas.py`, `ratifact/herramientas/tareas_avisos.py` | `create_task`, `update_task`, `request_changes`, `list_tasks` (`_comando_pruebas`), guías y avisos de transición de tareas. |
-| `ratifact/herramientas/tareas_brief.py` | `amend_task` y `read_task`. |
-| `ratifact/herramientas/proyectos.py` | `init_memory`, `project_instructions`, `register_project`, `update_project`. |
+| `ratifact/herramientas/tareas.py`, `ratifact/herramientas/tareas_avisos.py` | `create_task`, `update_task`, `request_changes` (`_comando_pruebas`), guías y avisos de transición de tareas. |
+| `ratifact/herramientas/tareas_brief.py` | `amend_task` y el armado del resumen de tarea que devuelve `read_document`. |
+| `ratifact/herramientas/proyectos.py` | `project_instructions`, `register_project` (inicializa la memoria), `update_project`. |
 
 `tests/contrato_herramientas.json` es la instantánea del contrato MCP (nombre, descripción y esquema de cada
 herramienta y prompt); `tests/test_contrato.py` falla si cambia. Para regenerarla a propósito (descripciones normalizadas con `inspect.cleandoc` y formato fijo, así que
 regenerar dos veces da los mismos bytes): `uv run --with pytest --with "mcp>=1.2,<2" python tests/test_contrato.py`.
 `tests/contrato_herramientas_v0.json` es la
 instantánea anterior al renombrado (v0, en español): la prueba comprueba que cada herramienta vieja tiene exactamente
-una nueva y que `amend_task`/`read_task`/`classify_pending`/`add_objective`/`close_objective` son las únicas agregadas.
+una nueva y que `amend_task`/`classify_pending`/`add_objective`/`close_objective` son las únicas agregadas.

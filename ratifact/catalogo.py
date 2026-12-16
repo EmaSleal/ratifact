@@ -32,6 +32,8 @@ class Registro(NamedTuple):
     next: str = ""   # siguiente acción / qué se espera / versión objetivo
     review: str = "" # fecha de revisión (AAAA-MM-DD) cuando waiting trae sufijo review:
     metric: str = "" # métrica del objetivo (OBJ-NNN)
+    branch: str = "" # rama de la tarea (T-NNN)
+    repo: str = ""   # repositorio de la tarea en proyectos de varios repos
 
 
 def _registros_de(mem: Path, prefijo: str) -> list[Registro]:
@@ -46,7 +48,7 @@ def _registros_de(mem: Path, prefijo: str) -> list[Registro]:
         filas.append(Registro(id_, tipo, meta.get("title") or meta.get("topic", ""), meta.get("status", ""),
                               f"{MEM}/{carpeta}/{p.name}", meta.get("date", ""),
                               meta.get("kind", ""), meta.get("next", ""), meta.get("review", ""),
-                              meta.get("metric", "")))
+                              meta.get("metric", ""), meta.get("branch", ""), meta.get("repo", "")))
     return filas
 
 
@@ -69,7 +71,11 @@ def _titulo_acotado(titulo: str) -> str:
 
 
 def _linea_compacta(r: Registro) -> str:
-    """Línea de list_documents para un registro (ADR-055): "ID · status · título acotado", sin ruta."""
+    """Línea de list_documents para un registro (ADR-055): "ID · status · título acotado", sin ruta. Las tareas
+    agregan la rama (y el repo en proyectos de varios repos): "ID · status · rama in repo/ · título"."""
+    if r.tipo == "task":
+        rama = (r.branch or "-") + (f" in {r.repo}/" if r.repo else "")
+        return f"{r.id} · {r.estado} · {rama} · {_titulo_acotado(r.titulo)}"
     return f"{r.id} · {r.estado} · {_titulo_acotado(r.titulo)}"
 
 

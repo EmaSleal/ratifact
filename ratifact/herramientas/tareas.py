@@ -1,5 +1,5 @@
-"""Herramientas de tareas para el agente de código: create_task, update_task, request_changes y list_tasks
-(amend_task y read_task en tareas_brief)."""
+"""Herramientas de tareas para el agente de código: create_task, update_task y request_changes
+(amend_task y el resumen de tarea en tareas_brief)."""
 from __future__ import annotations
 
 import re
@@ -18,7 +18,7 @@ from ratifact.herramientas.decisiones_visibilidad import _avisos_decisiones
 from ratifact.herramientas.tareas_avisos import _guia_update_task
 from ratifact.integraciones import registro as _integraciones
 from ratifact.registros import (_buscar_registro, _commit, _duplicado_reciente, _escribir_registro, _hoy,
-                                _ids_resuelve, _leer_registro, _mensaje_duplicado, _normalizar_id, _resumen_tareas,
+                                _ids_resuelve, _leer_registro, _mensaje_duplicado, _normalizar_id,
                                 _siguiente_id, _slug, _texto_resuelve)
 from ratifact.vocabulario import DECISIONES, ESTADOS, TAREAS, _normalizar_estado
 
@@ -281,9 +281,3 @@ def request_changes(project: str, id: str, findings: str, additional_criteria: s
             return f"{meta['id']} → changes_requested (review {n}) · commit {sha}\nRe-run it with: /run-task {meta['id']}"
     return _ejecutar(f)
 
-
-@herramienta
-def list_tasks(project: str, include_closed: bool = False) -> str:
-    """Lists the code tasks with their status and branch. Closed ones (merged, discarded) only with
-    include_closed=True."""
-    return _ejecutar(lambda: "\n".join(_resumen_tareas(project, not include_closed)) or "(no tasks)")

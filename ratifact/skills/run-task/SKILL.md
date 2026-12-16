@@ -13,7 +13,7 @@ Language rule: always talk to the user, including your final summary, in the lan
 The project name in `ratifact` is in this repository's `CLAUDE.md` / `AGENTS.md` ("with project `<name>`"). If you cannot find it, call `list_projects` and pick the project whose path contains the current directory (in multi-repo projects, the path is the folder that groups them); if it is still unclear, ask me. From here on, `<project>` is that name.
 
 ## 1. Prepare
-1. Read the task with the `ratifact` MCP tool → `read_task("<project>", "$ARGUMENTS")` (e.g. `read_task("<project>", "T-001")`). It returns the frontmatter, the full spec, every Amendment, the block relevant to the status in full, and an index of older Result/Review blocks (read one with `read_document` and its line range only if you need it). If the id does not exist, use `list_tasks("<project>")` to find the task.
+1. Read the task with the `ratifact` MCP tool → `read_document("<project>", "$ARGUMENTS")` (e.g. `read_document("<project>", "T-001")`), with no line range. It returns the frontmatter, the full spec, every Amendment, the block relevant to the status in full, and an index of older Result/Review blocks (read one with `read_document` and its line range only if you need it). If the id does not exist, use `list_documents("<project>", ".project/tasks")` to find the task.
 2. Depending on its status (`status` field):
    - `todo`: first run.
    - `changes_requested`: the user reviewed an earlier run and asks for corrections. The **latest** "Review N" block is included in full: its **Findings** and **Additional criteria** add to the original criteria, which still apply. What the review approves is not redone.
@@ -22,7 +22,7 @@ The project name in `ratifact` is in this repository's `CLAUDE.md` / `AGENTS.md`
 
    Amendments ("### Amendment N" blocks: **Additional criteria** and **Notes**) are part of the spec: they add to the original criteria.
    If the spec has a `repo` field (multi-repo projects), **everything that follows —git, branches, commands and tests— happens inside that folder**, not at the project root.
-3. Read the decisions listed in "Applicable decisions" (`read_document("<project>", "ADR-NNN")`). `read_task` shows each decision's current status; only `accepted` ones are rules.
+3. Read the decisions listed in "Applicable decisions" (`read_document("<project>", "ADR-NNN")`). The task you just read shows each decision's current status; only `accepted` ones are rules.
 4. Check with `git status` that the working tree is clean. If there are uncommitted changes, **stop** and ask me; do not move or discard them.
 5. Branch (the spec's `branch` field). Check whether it already exists with `git branch --list <branch>`:
    - **It exists** (always for `changes_requested`, often for `failed`): `git switch <branch>` and continue on it. Do not recreate it, rebase it or `--amend` earlier commits: corrections go in new commits.
@@ -38,7 +38,7 @@ The project name in `ratifact` is in this repository's `CLAUDE.md` / `AGENTS.md`
 - Add or adjust tests that cover every verifiable acceptance criterion.
 - If the `in_progress` response brought a **"Delegation"** block, follow it: with `required` it is an instruction (you orchestrate; explore, write and verify workers do the work), with `suggested` it is a suggestion. The task's delegation policy was decided when it was planned; you do not decide whether to delegate.
 - If it brought a **"Model routing"** block, follow it whenever you delegate to a sub-agent: use the model it gives for that role (explore, write, verify). Roles without a model, or a client that cannot choose the model of sub-agents, use the session's model.
-- Every brief you give a worker is self-sufficient: it includes what the worker needs from the spec (goal, acceptance criteria, files, out of scope) and from the applicable decisions, and it says explicitly that the worker must not call ratifact tools (no `get_context`, no `read_task`, no `read_document` on the memory).
+- Every brief you give a worker is self-sufficient: it includes what the worker needs from the spec (goal, acceptance criteria, files, out of scope) and from the applicable decisions, and it says explicitly that the worker must not call ratifact tools (no `get_context`, no `read_document` on the memory).
 - Brief structure (applies with any delegation policy, including `off` when you delegate anyway). Every brief to a worker starts with an intent block of 2 to 4 lines (what the task seeks and what for, taken from the spec's Goal); paths, commands and prohibitions come after. Cite each applicable decision with its rule, never only its identifier (one or two lines of what it requires). Before sending a brief, check it against the spec: it adds no hints, preferences or defaults that decide something the spec leaves open; list what is undecided as an open question for the worker to report. Tell the worker that if the spec or the brief contradicts the intent or an applicable decision, it must stop and report instead of following the letter. The brief still carries the full spec, not a summary. Start of a well-formed brief (generic example):
 
 ```

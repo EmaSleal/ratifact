@@ -3,16 +3,18 @@
 A local [MCP](https://modelcontextprotocol.io) server that turns each repository into the persistent memory of its
 project. Decisions (ADRs), open items, code tasks and session logs live as Markdown files in a git repository of their
 own, outside the code repository, so no branch or checkout ever changes them. Any MCP client (Claude Desktop, Claude
-Code, Pi, Codex) reads and writes the same memory through 31 tools. A full `/run-task` run (`$run-task` in Codex) is
+Code, Pi, Codex) reads and writes the same memory through 27 tools. A full `/run-task` run (`$run-task` in Codex) is
 validated with Codex CLI; see [Known limitations on Codex](#known-limitations-on-codex).
 
 - **Decisions are ratified, not assumed.** Every decision is recorded as `proposed`; it only becomes `accepted` through
-  `accept_decision`, with the user's literal words, and the client asks the user to approve that call.
+  `accept_decision`, with the user's literal words, and the client asks the user to approve that call. Several proposals
+  can be accepted in one call (all or nothing), and `propose_decision(..., supersedes=...)` replaces an accepted decision
+  atomically when its replacement is accepted.
 - **Project objectives stay measurable and user-authored.** Each project can keep up to 5 active objectives in
   `.project/objectives/` (`OBJ-NNN`), recorded with `add_objective` only with the user's literal words and a concrete
   metric, and closed as `achieved` or `dropped` with `close_objective`. Active objectives appear in `get_context`
   before open items, and tasks can link to an active objective via `create_task(..., objective="OBJ-NNN")` (shown next
-  to the goal in `read_task`).
+  to the goal when the task is read with `read_document`).
 - **Tasks travel from the chat to the coding agent.** A change agreed in a chat is recorded with `create_task`; the
   coding agent runs it with `/run-task T-NNN` (`$run-task T-NNN` in Codex), on its own branch, and leaves the result
   for review.
@@ -83,7 +85,7 @@ documentation for macOS and Linux (Windows is not covered).
 - Codex: `~/.codex/skills/run-task` and `~/.agents/skills/run-task` (the whole folder: Codex does not follow a linked
   `SKILL.md`)
 
-In the repository, `/run-task T-001` (Codex: `$run-task T-001`) reads the task with `read_task`, creates its branch
+In the repository, `/run-task T-001` (Codex: `$run-task T-001`) reads the task with `read_document`, creates its branch
 from main, implements it, runs the project's tests and leaves the task `in_review` (or `failed`) with the result. The
 `run-task` skill is linked into Claude Code, Pi and Codex by `ratifact install --apply`. A link that exists as a real file or folder is never replaced: the
 plan says to remove it by hand. The links point inside the installed package; if a reinstall moves it (for example
@@ -346,7 +348,7 @@ permissions `mcp__memoria-proyectos__<tool>` → `mcp__ratifact__<tool>` in `~/.
 `.claude/settings.json` of each registered project, moves Codex per-tool approval tables to the new key, and rewrites
 the generated `CLAUDE.md`/`AGENTS.md` block (only that exact text, from v1 or from the previous release; a block edited by hand is listed, not touched). It lists what it cannot change: Claude Desktop
 keeps tool approvals per server name, so mark `propose_decision`, `add_pending`, `create_task`, `create_document`,
-`register_project`, `accept_decision` and `accept_decisions` as *requires approval* again. If the default
+`register_project` and `accept_decision` as *requires approval* again. If the default
 configuration (`~/.config/ratifact/projects.json`) does not exist but a server still runs with
 `MEMORIA_PROYECTOS_CONFIG`, `doctor` and `upgrade` print the exact command
 (`RATIFACT_CONFIG=<path> ratifact upgrade`). Only the `RATIFACT_*` environment variables are read; any leftover

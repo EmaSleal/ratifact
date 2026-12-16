@@ -44,7 +44,7 @@ def _normalizar_estado(tipo: str, valor: str) -> str:
 
 # ───────────────────────── contrato v1 (T-011, docs/v1-english-naming.md §3, §4 y addenda) ─────────────────────────
 # Herramientas: nombre en español (contrato v0) → nombre en inglés. Lo usan `ratifact report` (agrega el historial de
-# telemetría por herramienta) y la prueba de contrato. amend_task y read_task nacen en inglés (sin predecesor).
+# telemetría por herramienta) y la prueba de contrato. amend_task nace en inglés (sin predecesor).
 HERRAMIENTAS_V0 = {
     "listar_proyectos": "list_projects", "obtener_contexto": "get_context", "registrar_proyecto": "register_project",
     "inicializar_memoria": "init_memory", "instrucciones_proyecto": "project_instructions",
@@ -58,7 +58,7 @@ HERRAMIENTAS_V0 = {
     "registrar_tarea": "create_task", "actualizar_tarea": "update_task", "devolver_tarea": "request_changes",
     "listar_tareas": "list_tasks", "configurar_pruebas": "update_project",   # configurar_pruebas: eliminada (T-005)
 }
-HERRAMIENTAS_NUEVAS = ("amend_task", "read_task", "classify_pending", "add_objective", "close_objective")
+HERRAMIENTAS_NUEVAS = ("amend_task", "classify_pending", "add_objective", "close_objective")
 PROMPTS_V0 = {"inicio": "start", "cierre": "close"}
 
 # Parámetros: español → inglés (§4 y addendum 2026-10-18). decision, id, ids y commit no cambian.

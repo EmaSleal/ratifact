@@ -265,6 +265,21 @@ def test_bloque_1_0_7_se_reemplaza_y_el_segundo_apply_no_cambia_nada(tmp_path):
     assert planificar_bloques([("demo", tmp_path, [])]) == ([], [])          # nothing left to change
 
 
+def test_bloque_1_0_13_con_la_frase_del_trabajador_se_reemplaza_entero(tmp_path):
+    """El bloque de 1.0.8 a 1.0.13 (V2 + una frase que nombra la herramienta retirada en 1.1) se reemplaza completo: no
+    queda la frase vieja detrás del bloque nuevo."""
+    from ratifact.instalar_extras import planificar_bloques
+    from ratifact.plantillas import PLANTILLA_AGENTES, PLANTILLA_AGENTES_V3
+    ruta = tmp_path / "AGENTS.md"
+    ruta.write_text("# X\n\n" + PLANTILLA_AGENTES_V3.format(proyecto="demo") + "\nTest command: `pytest`\n")
+    cambios, manuales = planificar_bloques([("demo", tmp_path, [])])
+    assert len(cambios) == 1 and not manuales
+    assert cambios[0].texto == "# X\n\n" + PLANTILLA_AGENTES.format(proyecto="demo") + "\nTest command: `pytest`\n"
+    assert "read_task" not in cambios[0].texto
+    ruta.write_text(cambios[0].texto)
+    assert planificar_bloques([("demo", tmp_path, [])]) == ([], [])
+
+
 def test_bloque_generado_editado_a_mano_es_paso_manual_y_no_se_toca(tmp_path):
     from ratifact.instalar_extras import planificar_bloques
     from ratifact.plantillas import PLANTILLA_AGENTES_V2

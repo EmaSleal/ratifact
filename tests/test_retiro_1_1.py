@@ -192,7 +192,7 @@ def test_criterio_7_no_escribe_centinela_y_no_borra_en_v2_existente(srv, proyect
     # Cambio de versión en memoria nueva: escribe schema.json y NO escribe esquema.json
     monkeypatch.setattr(esquema, "VERSION_ESQUEMA", 3)
     monkeypatch.setattr(esquema, "MIGRACIONES", {**esquema.MIGRACIONES, 3: lambda _m: []})
-    srv.list_tasks(project="demo")
+    srv.list_documents(project="demo", folder=".project/tasks")
     assert json.loads((mem / "schema.json").read_text(encoding="utf-8")) == {"version": 3, "content_language": "en"}
     assert not (mem / "esquema.json").exists()
 
@@ -204,7 +204,7 @@ def test_criterio_7_memoria_v2_con_esquema_json_existente_no_se_borra(srv, proye
     centinela.write_text(contenido, encoding="utf-8")
     srv.get_context(project="demo")
     srv.propose_decision(project="demo", title="A", decision="d", rationale="r")
-    srv.init_memory(project="demo")
+    srv._inicializar_memoria("demo")
     assert centinela.is_file() and centinela.read_text(encoding="utf-8") == contenido
 
 
