@@ -184,8 +184,9 @@ def test_failed_y_discarded_cierran_estado_anterior(entorno):
     assert "  fin: 3 measured tasks · no data: 0" in lineas
     # todo: [1, 3, 2] -> median 2.0, mean 2.0; in_progress: [6, 4] -> median 5.0, mean 5.0 (no ongoing!)
     assert "    todo               median 2.0 h · mean 2.0 h · 3 tasks" in lineas
-    assert "    in_progress        median 5.0 h · mean 5.0 h · 2 tasks  ← longest wait" in lineas
-    assert "    in_review          median 3.0 h · mean 3.0 h · 1 task" in lineas
+    assert "    in_progress        median 5.0 h · mean 5.0 h · 2 tasks" in lineas
+    assert not any(l.startswith("    in_progress") and "longest wait" in l for l in lineas)
+    assert "    in_review          median 3.0 h · mean 3.0 h · 1 task  ← longest wait" in lineas
     assert "    WIP: todo 0 · in_progress 0 · in_review 0 · changes_requested 0" in lineas
 
 
@@ -272,8 +273,9 @@ def test_filtro_days_y_project_y_wip_tiempo_real(entorno):
     assert "  alpha: 1 measured task · no data: 0" in solo_a
     assert "beta:" not in texto_a
     # T-003 had todo=24h and in_progress=18d; T-002 is NOT in durations but IS in WIP!
-    assert "    todo               median 24.0 h · mean 24.0 h · 1 task" in solo_a
-    assert "    in_progress        median 18.0 d · mean 18.0 d · 1 task  ← longest wait" in solo_a
+    assert "    todo               median 24.0 h · mean 24.0 h · 1 task  ← longest wait" in solo_a
+    assert "    in_progress        median 18.0 d · mean 18.0 d · 1 task" in solo_a
+    assert not any(l.startswith("    in_progress") and "longest wait" in l for l in solo_a)
     assert "    WIP: todo 0 · in_progress 1 · in_review 0 · changes_requested 0" in solo_a
 
     todos = "\n".join(informe_flujo.seccion(desde_7, None, ahora=AHORA))
@@ -329,10 +331,33 @@ def test_memoria_v1_sin_migrar_con_devuelta(entorno):
     assert "  v1: 1 measured task · no data: 0" in lineas
     # todo 2h, in_progress 3+1=4h, in_review 1h, changes_requested 4h
     assert "    todo               median 2.0 h · mean 2.0 h · 1 task" in lineas
-    assert "    in_progress        median 4.0 h · mean 4.0 h · 1 task  ← longest wait" in lineas
+    assert "    in_progress        median 4.0 h · mean 4.0 h · 1 task" in lineas
+    assert not any(l.startswith("    in_progress") and "longest wait" in l for l in lineas)
     assert "    in_review          median 1.0 h · mean 1.0 h · 1 task" in lineas
-    assert "    changes_requested  median 4.0 h · mean 4.0 h · 1 task" in lineas
+    assert "    changes_requested  median 4.0 h · mean 4.0 h · 1 task  ← longest wait" in lineas
     assert "    rework: 1 of 1, 100 %" in lineas
     assert "    WIP: todo 0 · in_progress 0 · in_review 0 · changes_requested 0" in lineas
 
 
+
+
+def test_marca_no_aparece_si_solo_in_progress_tiene_tiempo(entorno):
+    """No queue status has median > 0 (todo 0 h) while in_progress has time: no mark at all."""
+    from ratifact import informe_flujo
+    mem = _init_mem(entorno["tmp"] / "mem-solo-ejecucion")
+    _commit_tarea(mem, "tasks/T-001-a.md", "todo", "2026-06-01T00:00:00Z")
+    _commit_tarea(mem, "tasks/T-001-a.md", "in_progress", "2026-06-01T00:00:00Z")
+    _commit_tarea(mem, "tasks/T-001-a.md", "merged", "2026-06-01T06:00:00Z")
+
+    _configurar_proyectos(entorno, {"ej": mem})
+    lineas = informe_flujo.seccion(AHORA - dt.timedelta(days=14), "ej", ahora=AHORA)
+    assert lineas == [
+        "  ej: 1 measured task · no data: 0",
+        "    todo               median 0.0 h · mean 0.0 h · 1 task",
+        "    in_progress        median 6.0 h · mean 6.0 h · 1 task",
+        "    in_review          — · 0 tasks",
+        "    changes_requested  — · 0 tasks",
+        "    rework: 0 of 1, 0 %",
+        "    WIP: todo 0 · in_progress 0 · in_review 0 · changes_requested 0",
+        f"  {informe_flujo.NOTA}",
+    ], "\n".join(lineas)
