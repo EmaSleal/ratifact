@@ -339,8 +339,6 @@ def test_memoria_v1_sin_migrar_con_devuelta(entorno):
     assert "    WIP: todo 0 · in_progress 0 · in_review 0 · changes_requested 0" in lineas
 
 
-
-
 def test_marca_no_aparece_si_solo_in_progress_tiene_tiempo(entorno):
     """No queue status has median > 0 (todo 0 h) while in_progress has time: no mark at all."""
     from ratifact import informe_flujo
