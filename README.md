@@ -21,7 +21,7 @@ validated with Codex CLI; see [Known limitations on Codex](#known-limitations-on
 - **Everything is plain files under git.** Views such as `DECISIONS.md` and `OPEN.md` are regenerated from the
   records; nothing is deleted, only changes status.
 
-Linux and macOS (Windows through WSL). Python 3.10 or newer. Spanish documentation: [LEEME.md](https://github.com/EmaSleal/ratifact/blob/main/LEEME.md).
+Linux and macOS (Windows through WSL). Spanish documentation: [LEEME.md](https://github.com/EmaSleal/ratifact/blob/main/LEEME.md).
 
 ## Supported platforms
 
