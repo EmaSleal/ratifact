@@ -41,12 +41,14 @@ def enlace(href: str, texto: str) -> str:
 
 def _documento(titulo: str, cuerpo: str) -> str:
     return ("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
             f"<title>{_e(titulo)}</title>\n<style>{ESTILO}</style>\n</head>\n<body>\n{cuerpo}</body>\n</html>\n")
 
 
 def _pagina(titulo: str, cuerpo: str, barra: str = "") -> str:
     """Shell of a page with data. `barra` is the already-escaped navigation HTML; empty means none."""
-    return _documento(titulo, barra + cuerpo)
+    clase = "marco" if barra else "marco solo"
+    return _documento(titulo, f"<div class=\"{clase}\">\n{barra}<main>\n{cuerpo}</main>\n</div>\n")
 
 
 def _pagina_error(titulo: str, cuerpo: str) -> str:

@@ -172,6 +172,23 @@ def leer_todo() -> Lectura:
     return Lectura(datos, avisos, len(proyectos))
 
 
+def esperan(filas: dict, hoy: _dt.date) -> tuple[list, list, list]:
+    """What waits for the user in one project, the single membership rule of the inbox groups and of the sidebar
+    counts: (proposed decisions, tasks in review, waiting items whose review date has passed)."""
+    return ([r for r in filas["ADR"] if r.estado == "proposed"],
+            [r for r in filas["T"] if r.estado == "in_review"],
+            [r for r in filas["P"] if r.estado == "open" and r.kind == "waiting"
+             and catalogo._revision_vencida(r.review, hoy)])
+
+
+def de_lectura(lectura: Lectura, nombre: str) -> tuple[Path | None, dict, str] | None:
+    """The same triple as `_leer_proyecto` for a project already read in `lectura`, or None if it is not in it."""
+    if nombre in lectura.datos:
+        return (*lectura.datos[nombre], "")
+    motivo = next((a.motivo for a in lectura.avisos if a.proyecto == nombre), None)
+    return None if motivo is None else (None, {}, motivo)
+
+
 def bandeja(hoy: _dt.date | None = None, lectura: Lectura | None = None) -> Bandeja:
     """Inbox across every project of projects.json, read now from disk (or from `lectura`, already read)."""
     lectura = lectura or leer_todo()
@@ -180,12 +197,9 @@ def bandeja(hoy: _dt.date | None = None, lectura: Lectura | None = None) -> Band
     hoy = hoy or registros._ahora().date()
     salida = Bandeja([], [], [], list(lectura.avisos), "", lectura.total)
     for nombre, (mem, filas) in lectura.datos.items():
-        salida.decisiones.extend(Fila(nombre, r.id, r.titulo, r.fecha) for r in filas["ADR"]
-                                 if r.estado == "proposed")
-        en_revision = [r for r in filas["T"] if r.estado == "in_review"]
+        decisiones, en_revision, pendientes = esperan(filas, hoy)
+        salida.decisiones.extend(Fila(nombre, r.id, r.titulo, r.fecha) for r in decisiones)
         desde = desde_estado(mem, en_revision) if en_revision else {}
         salida.tareas.extend(Fila(nombre, r.id, r.titulo, texto_desde(desde[r.id], hoy)) for r in en_revision)
-        salida.pendientes.extend(Fila(nombre, r.id, r.titulo, r.review) for r in filas["P"]
-                                 if r.estado == "open" and r.kind == "waiting"
-                                 and catalogo._revision_vencida(r.review, hoy))
+        salida.pendientes.extend(Fila(nombre, r.id, r.titulo, r.review) for r in pendientes)
     return salida

@@ -4,54 +4,12 @@ with "/"."""
 from __future__ import annotations
 
 from ratifact.panel_busqueda import Busqueda, Resultado
-from ratifact.panel_datos import Bandeja, Fila
 from ratifact.panel_docs import ListaDocs, PaginaDoc
 from ratifact.panel_ficha import Ficha, Pagina
-from ratifact.panel_html_resumen import secciones
-from ratifact.panel_resumen import Resumen
+from ratifact.panel_html_inicio import GRUPOS, inicio  # noqa: F401
 from ratifact.panel_html_base import (CSP, _VOLVER, _e, _form_busqueda, _pagina, _pagina_error, _tabla, enlace,  # noqa: F401
                                       url_documento, url_documentos, url_proyecto, url_registro)
 from ratifact.plurales import contar
-
-# (title of the group, header of its date column, text when empty)
-GRUPOS = (("Proposed decisions", "Date", "No proposed decisions."),
-          ("Tasks in review", "Waiting since", "No tasks in review."),
-          ("Waiting items past their review date", "Review", "No waiting items past their review date."))
-
-
-def _grupo(titulo: str, columna_fecha: str, texto_vacio: str, filas: list[Fila]) -> str:
-    partes = [f"<h2>{_e(titulo)} ({len(filas)})</h2>\n"]
-    if not filas:
-        partes.append(f"<p class=\"vacio\">{_e(texto_vacio)}</p>\n")
-        return "".join(partes)
-    partes.append(f"<table>\n<tr><th>Project</th><th>Id</th><th>Title</th><th>{_e(columna_fecha)}</th></tr>\n")
-    for f in filas:
-        partes.append(f"<tr><td>{enlace(url_proyecto(f.proyecto), f.proyecto)}</td>"
-                      f"<td class=\"id\">{enlace(url_registro(f.proyecto, f.id), f.id)}</td><td>{_e(f.titulo)}</td>"
-                      f"<td class=\"fecha\">{_e(f.fecha)}</td></tr>\n")
-    partes.append("</table>\n")
-    return "".join(partes)
-
-
-def inicio(b: Bandeja, r: Resumen | None = None, barra: str = "") -> str:
-    """The inbox page: a configuration error, or the search form, warnings and three groups."""
-    cabecera = "<h1>ratifact inbox</h1>\n"
-    if b.error_config:
-        return _pagina("ratifact inbox", cabecera + f"<p class=\"avisos\">{_e(b.error_config)}</p>\n", barra)
-    leidos = b.proyectos - len(b.avisos)
-    partes = [cabecera, f"<p class=\"sub\">Read-only. {leidos} of {b.proyectos} projects read. "
-                        "Decisions are still accepted from your client.</p>\n", _form_busqueda(),
-              "<p class=\"nav\">" + enlace("/tasks", "Open tasks") + "</p>\n"]
-    if b.avisos:
-        partes.append(f"<div class=\"avisos\">\n<h2>Projects not read ({len(b.avisos)})</h2>\n<ul>\n")
-        partes.extend(f"<li><strong>{enlace(url_proyecto(a.proyecto), a.proyecto)}</strong>: {_e(a.motivo)}</li>\n"
-                      for a in b.avisos)
-        partes.append("</ul>\n</div>\n")
-    for (titulo, columna, vacio), filas in zip(GRUPOS, (b.decisiones, b.tareas, b.pendientes)):
-        partes.append(_grupo(titulo, columna, vacio, filas))
-    if r is not None:
-        partes.append(secciones(r))
-    return _pagina("ratifact inbox", "".join(partes), barra)
 
 
 def ficha(f: Ficha, barra: str = "") -> str:

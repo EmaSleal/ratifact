@@ -41,7 +41,9 @@ def secciones(r: Resumen) -> str:
                          _e(o.metrica), _e(_objetivo(o))) for o in r.objetivos])
     proyectos = _tabla("Projects", "No projects registered.", ("Project", "Last change", "What changed"),
                        [(_proyecto(a.proyecto), _e(a.fecha), _e(a.asunto)) for a in r.actividad])
-    return acciones + objetivos + proyectos
+    def tarjeta(html: str, clase: str = "tarjeta") -> str:
+        return f"<section class=\"{clase}\">\n{html}</section>\n"
+    return tarjeta(acciones, "tarjeta ancha") + tarjeta(objetivos) + tarjeta(proyectos)
 
 
 def tareas(v: VistaTareas, barra: str = "") -> str:

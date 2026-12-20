@@ -93,38 +93,55 @@ def _consulta_tareas(path: str) -> tuple[str, bool] | None:
     return next((v for k, v in pares if k == "project"), ""), True
 
 
+def _leer_seguro() -> panel_datos.Lectura | None:
+    """The request's one read of every project for the sidebar and the page, or None if it fails (the page then
+    reads what it needs by itself and the sidebar says it is not available)."""
+    try:
+        return panel_datos.leer_todo()
+    except Exception:
+        return None
+
+
 def _pagina(ruta: tuple[str, ...]) -> str | None:
     """HTML of / and /p/ routes, read now from disk, or None if what it names does not exist."""
+    hoy = registros._ahora().date()
     if not ruta:
-        hoy = registros._ahora().date()
-        lectura = panel_datos.leer_todo()      # one read of the records for the inbox and the summary
+        lectura = panel_datos.leer_todo()      # one read of the records for the inbox, the summary and the sidebar
         return panel_html.inicio(panel_datos.bandeja(hoy, lectura), panel_resumen.resumen(hoy, lectura),
-                                 panel_barra.barra("inbox", lectura))
+                                 panel_barra.barra("inbox", lectura, hoy), hoy)
+    lectura = _leer_seguro()
     if len(ruta) == 1:
-        f = panel_ficha.ficha(ruta[0])
-        return panel_html.ficha(f, panel_barra.barra(ruta[0])) if f is not None else None
-    r = panel_ficha.registro(*ruta)
-    return panel_html.registro(r, panel_barra.barra(ruta[0])) if r is not None else None
+        f = panel_ficha.ficha(ruta[0], lectura)
+        return panel_html.ficha(f, panel_barra.barra("proyecto", lectura, hoy, ruta[0])) if f is not None else None
+    r = panel_ficha.registro(*ruta, lectura)
+    return panel_html.registro(r, panel_barra.barra("dentro", lectura, hoy, ruta[0])) if r is not None else None
 
 
 def _despachar(path: str) -> str | None:
     """HTML of any supported route, or None (404)."""
+    hoy = registros._ahora().date()
     consulta = _consulta_busqueda(path)
     if consulta is not None:
-        return panel_html.busqueda(panel_busqueda.buscar(*consulta), panel_barra.barra("search"))
+        pagina = panel_busqueda.buscar(*consulta)
+        return panel_html.busqueda(pagina, panel_barra.barra("search", _leer_seguro(), hoy))
     tareas = _consulta_tareas(path)
     if tareas is not None:
-        v = panel_tareas.vista(tareas[0]) if tareas[1] else None
-        return panel_html_resumen.tareas(v, panel_barra.barra("tasks")) if v is not None else None
+        lectura = _leer_seguro() if tareas[1] else None
+        v = panel_tareas.vista(tareas[0], hoy, lectura) if tareas[1] else None
+        return panel_html_resumen.tareas(v, panel_barra.barra("tasks", lectura, hoy)) if v is not None else None
     docs = _ruta_docs(path)
     if docs is not None:
         if len(docs) == 1:
             lista = panel_docs.listar(docs[0])
-            return panel_html.documentos(lista, panel_barra.barra(docs[0])) if lista is not None else None
+            return panel_html.documentos(lista, _barra_docs(docs[0], hoy)) if lista is not None else None
         doc = panel_docs.documento(docs[0], docs[1])
-        return panel_html.documento(doc, panel_barra.barra(docs[0])) if doc is not None else None
+        return panel_html.documento(doc, _barra_docs(docs[0], hoy)) if doc is not None else None
     ruta = _ruta(path)
     return _pagina(ruta) if ruta is not None else None
+
+
+def _barra_docs(proyecto: str, hoy) -> str:
+    return panel_barra.barra("dentro", _leer_seguro(), hoy, proyecto)
 
 
 class Manejador(BaseHTTPRequestHandler):
