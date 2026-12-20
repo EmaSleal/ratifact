@@ -18,8 +18,10 @@ from ratifact.registros import _normalizar_id
 from ratifact.vocabulario import CLAVES_V1, ESTADOS, ESTADOS_V1
 
 ESTADOS_FLUJO = ("todo", "in_progress", "in_review", "changes_requested")
+ESTADOS_COLA = ("todo", "in_review", "changes_requested")  # only these compete for the mark; in_progress is execution
 ESTADOS_VALIDOS = frozenset(ESTADOS["tarea"])
-NOTA = ('Note: "longest wait" is informative, not a verdict — the longest queue usually forms in front of the '
+NOTA = ('Note: "longest wait" compares only queue statuses (todo, in_review, changes_requested); in_progress is '
+        'execution, not wait. It is informative, not a verdict — the longest queue usually forms in front of the '
         'constraint.')
 _ID_TAREA_RUTA = re.compile(r"^(?:tasks|tareas)/(T-\d+)(?:[-.].*)?\.md$")
 _CERO_SHA = "0" * 40
@@ -244,7 +246,8 @@ def _proyecto(nombre: str, mem: Path, desde: dt.datetime, ahora: dt.datetime) ->
     if not medidas and not sin_datos and not sum(wip.values()):
         return []
     medianas = {e: statistics.median(duraciones[e]) for e in ESTADOS_FLUJO if duraciones[e]}
-    mayor = max(medianas, key=medianas.__getitem__) if medianas and max(medianas.values()) > 0 else None
+    cola = {e: m for e, m in medianas.items() if e in ESTADOS_COLA}
+    mayor = max(cola, key=cola.__getitem__) if cola and max(cola.values()) > 0 else None
     lineas = [f"  {nombre}: {contar(medidas, 'measured task')} · no data: {sin_datos}",
               *(_formatear_estado(e, duraciones[e], en_curso_por[e], e == mayor) for e in ESTADOS_FLUJO),
               f"    rework: {f'{retrabajo} of {medidas}, {_porcentaje(retrabajo, medidas)}' if medidas else '—'}",

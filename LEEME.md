@@ -374,8 +374,9 @@ referenciados por tareas integradas": por proyecto, los declarados en `resolves`
 tarea (spec —objetivo, criterios, revisiones— y Result; no cuentan Out of scope, Notes, How to verify ni Resolves),
 con la tarea y su fecha de integración. Lee memorias v1 y v2. Además, `ratifact report` incluye una sección de solo lectura con el flujo
 de tareas por proyecto, calculado desde el historial git de cada memoria: mediana y promedio de permanencia por estado
-(`todo`, `in_progress`, `in_review`, `changes_requested`), proporción de retrabajo y trabajo en curso actual. El estado
-con mayor mediana lleva una marca informativa (`longest wait`), recordando que la cola más larga suele formarse delante
+(`todo`, `in_progress`, `in_review`, `changes_requested`), proporción de retrabajo y trabajo en curso actual. La marca
+informativa (`longest wait`) se asigna al estado de cola con mayor mediana, comparando solo `todo`, `in_review` y
+`changes_requested`; `in_progress` es ejecución, no espera, y nunca la lleva. Recuerda que la cola más larga suele formarse delante
 de la restricción.
 
 ## 8. Confirmación de decisiones
