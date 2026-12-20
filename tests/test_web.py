@@ -3,7 +3,6 @@ waiting items past their review date), served only on 127.0.0.1."""
 from __future__ import annotations
 
 import datetime as dt
-import json
 import os
 import re
 import signal
@@ -17,104 +16,10 @@ from pathlib import Path
 
 import pytest
 
-from memoria_v1 import crear_memoria_v1
-from ratifact import cli, panel_datos, panel_html, panel_servidor, registros
-from ratifact.panel_datos import Aviso, Fila
-
-HOY = dt.datetime(2026, 12, 19, 12, 0, 0)
-CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; base-uri 'none'; form-action 'none'; "
-       "frame-ancestors 'none'")
-
-
-def _registro(mem: Path, carpeta: str, nombre: str, meta: dict) -> Path:
-    ruta = mem / carpeta / nombre
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    cabecera = "\n".join(f"{k}: {v}" for k, v in meta.items())
-    ruta.write_text(f"---\n{cabecera}\n---\n# {meta.get('id', '')}\n", encoding="utf-8")
-    return ruta
-
-
-def _memoria_v2(mem: Path) -> Path:
-    mem.mkdir(parents=True, exist_ok=True)
-    (mem / "schema.json").write_text('{"version": 2, "content_language": "es"}\n', encoding="utf-8")
-    return mem
-
-
-def _agregar_proyecto(entorno, nombre: str, codigo: Path, mem: Path) -> None:
-    config = Path(entorno["env"]["RATIFACT_CONFIG"])
-    datos = json.loads(config.read_text(encoding="utf-8")) if config.exists() else {}
-    datos[nombre] = {"path": str(codigo), "memory": str(mem)}
-    config.write_text(json.dumps(datos, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-
-@pytest.fixture
-def hoy(monkeypatch):
-    monkeypatch.setattr(registros, "_ahora", lambda: HOY)
-    return HOY.date()
-
-
-@pytest.fixture
-def sano(srv, entorno, hoy):
-    """Project 'sano' registered with the real tool, with records in every state that matters to the inbox."""
-    repo = entorno["base"] / "sano" / "codigo"
-    repo.mkdir(parents=True)
-    assert not srv.register_project(name="sano", path=str(repo)).startswith("ERROR")
-    mem = entorno["base"] / ".ratifact" / "sano"
-    _registro(mem, "decisions", "ADR-001-propuesta.md",
-              {"id": "ADR-001", "title": "Decisión propuesta", "status": "proposed", "date": "2026-12-01"})
-    _registro(mem, "decisions", "ADR-002-aceptada.md",
-              {"id": "ADR-002", "title": "Aceptada", "status": "accepted", "date": "2026-12-01"})
-    _registro(mem, "tasks", "T-001-revision.md",
-              {"id": "T-001", "title": "Tarea en revisión", "status": "in_review", "date": "2026-12-02"})
-    _registro(mem, "tasks", "T-002-curso.md",
-              {"id": "T-002", "title": "En curso", "status": "in_progress", "date": "2026-12-03"})
-    _registro(mem, "pending", "P-001-vencida.md", {"id": "P-001", "title": "Espera vencida", "status": "open",
-                                                   "date": "2026-11-01", "kind": "waiting", "review": "2026-12-18"})
-    _registro(mem, "pending", "P-002-hoy.md", {"id": "P-002", "title": "Revisión hoy", "status": "open",
-                                               "date": "2026-11-01", "kind": "waiting", "review": "2026-12-19"})
-    _registro(mem, "pending", "P-003-accion.md", {"id": "P-003", "title": "Accionable", "status": "open",
-                                                  "date": "2026-11-01", "kind": "actionable", "next": "x"})
-    _registro(mem, "pending", "P-004-cerrada.md", {"id": "P-004", "title": "Cerrada", "status": "closed",
-                                                   "date": "2026-11-01", "kind": "waiting", "review": "2026-12-01"})
-    return mem
-
-
-@pytest.fixture
-def con_problemas(sano, entorno):
-    """Next to 'sano': missing memory, damaged schema, v1 schema, newer schema, a non-UTF-8 record and a project
-    whose code path does not exist (its memory is fine)."""
-    base = entorno["base"]
-    codigo = base / "codigo-existe"
-    codigo.mkdir()
-    _agregar_proyecto(entorno, "falta", codigo, base / ".ratifact" / "falta")
-    danado = base / ".ratifact" / "danado"
-    danado.mkdir(parents=True)
-    (danado / "schema.json").write_text("{no es json", encoding="utf-8")
-    _agregar_proyecto(entorno, "danado", codigo, danado)
-    crear_memoria_v1(base / ".ratifact" / "viejo")
-    _agregar_proyecto(entorno, "viejo", codigo, base / ".ratifact" / "viejo")
-    futuro = _memoria_v2(base / ".ratifact" / "futuro")
-    (futuro / "schema.json").write_text('{"version": 99}\n', encoding="utf-8")
-    _registro(futuro, "decisions", "ADR-001-x.md", {"id": "ADR-001", "title": "Futura", "status": "proposed"})
-    _agregar_proyecto(entorno, "futuro", codigo, futuro)
-    ilegible = _memoria_v2(base / ".ratifact" / "ilegible")
-    _registro(ilegible, "decisions", "ADR-001-buena.md", {"id": "ADR-001", "title": "Buena", "status": "proposed"})
-    (ilegible / "decisions" / "ADR-002-mala.md").write_bytes(b"---\ntitle: \xff\xfe\n---\n")
-    _agregar_proyecto(entorno, "ilegible", codigo, ilegible)
-    sin_codigo = _memoria_v2(base / ".ratifact" / "sin_codigo")
-    _registro(sin_codigo, "decisions", "ADR-007-y.md",
-              {"id": "ADR-007", "title": "Sin código", "status": "proposed", "date": "2026-12-05"})
-    _agregar_proyecto(entorno, "sin_codigo", base / "no-existe", sin_codigo)
-
-
-AVISOS_ESPERADOS = [
-    Aviso("danado", "schema file is damaged; check it with git log in the memory"),
-    Aviso("falta", "memory folder not found"),
-    Aviso("futuro", "memory schema v99 is newer than this ratifact supports (v2); upgrade ratifact"),
-    Aviso("ilegible", "a record is not valid UTF-8 (decisions/ADR-002-mala.md); its records are not shown"),
-    Aviso("viejo", "memory schema v1 is pending migration (not migrated here: open the project from a client "
-                   "to migrate it)"),
-]
+from ratifact import cli, panel_datos, panel_ficha, panel_html, panel_servidor
+from ratifact.panel_datos import Fila
+from web_comun import (AVISOS_ESPERADOS, CSP, _agregar_proyecto, _commit, _foto, _inactivas, _memoria_v2,  # noqa: F401
+                       _pedir, _registro, con_problemas, hoy, puerto, sano)
 
 
 # ───────────────────────── data ─────────────────────────
@@ -122,7 +27,7 @@ AVISOS_ESPERADOS = [
 def test_bandeja_tres_grupos_solo_estados_que_esperan(sano, hoy):
     b = panel_datos.bandeja(hoy)
     assert b.decisiones == [Fila("sano", "ADR-001", "Decisión propuesta", "2026-12-01")]
-    assert b.tareas == [Fila("sano", "T-001", "Tarea en revisión", "2026-12-02")]
+    assert b.tareas == [Fila("sano", "T-001", "Tarea en revisión", "no data")]
     assert b.pendientes == [Fila("sano", "P-001", "Espera vencida", "2026-12-18")]
     assert b.avisos == [] and b.error_config == "" and b.proyectos == 1
 
@@ -139,7 +44,7 @@ def test_proyectos_con_problemas_se_nombran_con_su_motivo(con_problemas, hoy):
     assert b.avisos == AVISOS_ESPERADOS
     assert b.decisiones == [Fila("sano", "ADR-001", "Decisión propuesta", "2026-12-01"),
                             Fila("sin_codigo", "ADR-007", "Sin código", "2026-12-05")]
-    assert b.tareas == [Fila("sano", "T-001", "Tarea en revisión", "2026-12-02")]
+    assert b.tareas == [Fila("sano", "T-001", "Tarea en revisión", "no data")]
     assert b.proyectos == 7
 
 
@@ -158,52 +63,22 @@ def test_projects_json_invalido(entorno, srv):
 
 # ───────────────────────── server ─────────────────────────
 
-@pytest.fixture
-def puerto():
-    s = panel_servidor.crear_servidor(0)
-    hilo = threading.Thread(target=s.serve_forever, daemon=True)
-    hilo.start()
-    yield s.server_address[1]
-    s.shutdown()
-    s.server_close()
-
-
-def _pedir(puerto: int, metodo: str = "GET", ruta: str = "/", host: str | None = "", version: str = "HTTP/1.1",
-           timeout: float = 10):
-    """Raw request (full control of Host) → (status, headers in lower case, body)."""
-    lineas = [f"{metodo} {ruta} {version}"]
-    if host is not None:
-        lineas.append(f"Host: {host or f'127.0.0.1:{puerto}'}")
-    lineas += ["Connection: close", "", ""]
-    with socket.create_connection(("127.0.0.1", puerto), timeout=timeout) as c:
-        c.sendall("\r\n".join(lineas).encode())
-        datos = b""
-        while (trozo := c.recv(65536)):
-            datos += trozo
-    cabeza, _, cuerpo = datos.partition(b"\r\n\r\n")
-    primera, *resto = cabeza.decode("iso-8859-1").split("\r\n")
-    cabeceras = {}
-    for linea in resto:
-        k, _, v = linea.partition(":")
-        cabeceras.setdefault(k.strip().lower(), []).append(v.strip())
-    return int(primera.split()[1]), cabeceras, cuerpo.decode("utf-8")
-
-
 def test_pagina_muestra_grupos_totales_y_filas(sano, puerto):
     estado, cab, cuerpo = _pedir(puerto)
     assert estado == 200
     assert cab["content-type"] == ["text/html; charset=utf-8"]
     assert cab["content-security-policy"] == [CSP]
     assert "<h2>Proposed decisions (1)</h2>" in cuerpo
-    assert ('<tr><td>sano</td><td class="id">ADR-001</td><td>Decisión propuesta</td>'
-            '<td class="fecha">2026-12-01</td></tr>') in cuerpo
+    assert ('<tr><td><a href="/p/sano">sano</a></td><td class="id"><a href="/p/sano/ADR-001">ADR-001</a></td>'
+            '<td>Decisión propuesta</td><td class="fecha">2026-12-01</td></tr>') in cuerpo
     assert "<h2>Tasks in review (1)</h2>" in cuerpo
-    assert ('<tr><td>sano</td><td class="id">T-001</td><td>Tarea en revisión</td>'
-            '<td class="fecha">2026-12-02</td></tr>') in cuerpo
+    assert ('<tr><td><a href="/p/sano">sano</a></td><td class="id"><a href="/p/sano/T-001">T-001</a></td>'
+            '<td>Tarea en revisión</td><td class="fecha">no data</td></tr>') in cuerpo
+    assert "<th>Waiting since</th>" in cuerpo
     assert "<h2>Waiting items past their review date (1)</h2>" in cuerpo
     assert "<th>Review</th>" in cuerpo
-    assert ('<tr><td>sano</td><td class="id">P-001</td><td>Espera vencida</td>'
-            '<td class="fecha">2026-12-18</td></tr>') in cuerpo
+    assert ('<tr><td><a href="/p/sano">sano</a></td><td class="id"><a href="/p/sano/P-001">P-001</a></td>'
+            '<td>Espera vencida</td><td class="fecha">2026-12-18</td></tr>') in cuerpo
     for oculto in ("ADR-002", "T-002", "P-002", "P-003", "P-004"):
         assert oculto not in cuerpo
     assert "Projects not read" not in cuerpo
@@ -225,7 +100,7 @@ def test_la_siguiente_carga_refleja_el_disco(sano, puerto):
               {"id": "T-002", "title": "Ahora en revisión", "status": "in_review", "date": "2026-12-03"})
     cuerpo = _pedir(puerto)[2]
     assert "<h2>Tasks in review (2)</h2>" in cuerpo
-    assert '<td class="id">T-002</td><td>Ahora en revisión</td>' in cuerpo
+    assert '<td class="id"><a href="/p/sano/T-002">T-002</a></td><td>Ahora en revisión</td>' in cuerpo
 
 
 def test_pagina_con_proyectos_con_problemas(con_problemas, puerto):
@@ -233,10 +108,12 @@ def test_pagina_con_proyectos_con_problemas(con_problemas, puerto):
     assert estado == 200
     assert "<h2>Projects not read (5)</h2>" in cuerpo
     for a in AVISOS_ESPERADOS:
-        assert f"<li><strong>{a.proyecto}</strong>: {panel_html._e(a.motivo)}</li>" in cuerpo
+        assert (f"<li><strong><a href=\"/p/{a.proyecto}\">{a.proyecto}</a></strong>: "
+                f"{panel_html._e(a.motivo)}</li>") in cuerpo
     assert "2 of 7 projects read." in cuerpo
     assert "<h2>Proposed decisions (2)</h2>" in cuerpo
-    assert '<td>sin_codigo</td><td class="id">ADR-007</td>' in cuerpo
+    assert ('<td><a href="/p/sin_codigo">sin_codigo</a></td>'
+            '<td class="id"><a href="/p/sin_codigo/ADR-007">ADR-007</a></td>') in cuerpo
 
 
 @pytest.mark.parametrize("contenido", [None, "{roto"])
@@ -324,25 +201,24 @@ def test_texto_de_registros_y_config_se_escapa(sano, entorno, puerto):
     _, _, cuerpo = _pedir(puerto)
     assert "<td>&lt;script&gt;alert(1)&lt;/script&gt;</td>" in cuerpo
     assert "<td>Tom &amp; &quot;Jerry&quot; &#x27;x&#x27;</td>" in cuerpo
-    assert "<td>&lt;b&gt;raro&lt;/b&gt;</td>" in cuerpo
+    assert '<td><a href="/p/%3Cb%3Eraro%3C%2Fb%3E">&lt;b&gt;raro&lt;/b&gt;</a></td>' in cuerpo
     assert "<script" not in cuerpo and "<b>" not in cuerpo
 
 
 def test_pagina_sin_javascript_ni_recursos_de_red(sano, puerto):
     cuerpo = _pedir(puerto)[2]
-    assert not re.search(r"<script|<link|<img|<iframe|\bsrc=|\bhref=|https?://|@import|url\(|\bon\w+=", cuerpo)
+    assert not re.search(r"<script|<link|<img|<iframe|\bsrc=|\bhref=(?!\"/(?!/))|https?://|@import|url\(|\bon\w+=",
+                         cuerpo)
 
 
 # ───────────────────────── read-only ─────────────────────────
 
-def _foto(raiz: Path) -> dict[str, bytes]:
-    return {p.relative_to(raiz).as_posix(): p.read_bytes() for p in sorted(raiz.rglob("*")) if p.is_file()}
-
-
 def test_ninguna_ruta_escribe_nada(con_problemas, entorno, monkeypatch):
     """Every file of every memory (with .git), projects.json and settings.json is identical byte for byte after all
-    routes, and no file appears (.lock, telemetry, running-server record), v1 memory included."""
+    routes (inbox with its git history read, project pages, record pages, 404s), and no file appears (.lock,
+    telemetry, running-server record), v1 memory included."""
     monkeypatch.setenv("XDG_STATE_HOME", str(entorno["tmp"] / "state"))
+    _commit(entorno["base"] / ".ratifact" / "sano", "2026-12-10T12:00:00+00:00")
     (Path(entorno["env"]["RATIFACT_CONFIG"]).parent / "settings.json").write_text('{"delegation": "off"}\n')
     antes = _foto(entorno["tmp"])
     assert any(k.startswith("Projects/.ratifact/viejo/.git/") for k in antes)
@@ -355,10 +231,16 @@ def test_ninguna_ruta_escribe_nada(con_problemas, entorno, monkeypatch):
         estados = [_pedir(p, m)[0] for m in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")]
         estados += [_pedir(p, ruta="/no")[0], _pedir(p, host="evil.example")[0],
                     _pedir(p, host=None, version="HTTP/1.0")[0]]
+        assert '<td class="fecha">2026-12-10 · 9 days</td>' in _pedir(p)[2]        # the history was read
+        rutas = ["/p/sano", "/p/sano/T-001", "/p/sano/ADR-001", "/p/ilegible", "/p/ilegible/ADR-001",
+                 "/p/ilegible/ADR-002", "/p/viejo", "/p/viejo/T-001", "/p/falta", "/p/futuro/ADR-001", "/p/nadie",
+                 "/p/sano/T-999", "/p/sano/%2e%2e%2fschema.json"]
+        nuevas = [_pedir(p, m, ruta=r)[0] for r in rutas for m in ("GET", "HEAD", "POST")]
     finally:
         s.shutdown()
         s.server_close()
     assert estados == [200, 200, 405, 405, 405, 405, 405, 404, 403, 403]
+    assert nuevas == [200, 200, 405] * 10 + [404, 404, 405] * 3
     assert _foto(entorno["tmp"]) == antes
 
 
@@ -410,16 +292,18 @@ def test_puerto_invalido(valor, capsys):
 
 # ───────────────────────── structure ─────────────────────────
 
-@pytest.mark.parametrize("modulo", [panel_datos, panel_html, panel_servidor])
+@pytest.mark.parametrize("modulo", [panel_datos, panel_ficha, panel_html, panel_servidor])
 def test_modulos_nuevos_no_superan_300_lineas(modulo):
     assert len(Path(modulo.__file__).read_text(encoding="utf-8").splitlines()) <= 300
 
 
+@pytest.mark.parametrize("archivo,tope", [("test_web.py", 523), ("web_comun.py", 300), ("test_web_ficha.py", 300),
+                                          ("test_web_espera.py", 300), ("test_web_seguridad.py", 300)])
+def test_archivos_de_prueba_del_panel_acotados(archivo, tope):
+    assert len((Path(__file__).parent / archivo).read_text(encoding="utf-8").splitlines()) <= tope
+
+
 # ───────────────────────── idle connections, time limit, hang-ups, Ctrl+C ─────────────────────────
-
-def _inactivas(puerto: int, n: int) -> list[socket.socket]:
-    return [socket.create_connection(("127.0.0.1", puerto), timeout=5) for _ in range(n)]
-
 
 @pytest.mark.parametrize("n", [1, 4])
 def test_conexiones_inactivas_no_bloquean_la_pagina(sano, puerto, n):

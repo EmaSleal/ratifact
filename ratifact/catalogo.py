@@ -36,20 +36,26 @@ class Registro(NamedTuple):
     repo: str = ""   # repositorio de la tarea en proyectos de varios repos
 
 
-def _registros_de(mem: Path, prefijo: str) -> list[Registro]:
+def _archivos_de(mem: Path, prefijo: str) -> list[Path]:
+    """Record files of one type ("<PREFIX>-<number>…md"), in numeric id order."""
+    d = mem / TIPOS[prefijo][0]
+    archivos = sorted(d.glob(f"{prefijo}-*.md"), key=lambda a: _clave_id(a.name)) if d.is_dir() else []
+    return [p for p in archivos if re.match(rf"{prefijo}-\d+", p.name)]
+
+
+def _registro_de_archivo(p: Path, prefijo: str) -> Registro:
+    """Catalog entry of one record file (UnicodeDecodeError/OSError if it cannot be read)."""
     carpeta, tipo = TIPOS[prefijo]
-    d = mem / carpeta
-    filas = []
-    for p in sorted(d.glob(f"{prefijo}-*.md"), key=lambda a: _clave_id(a.name)) if d.is_dir() else []:
-        if not re.match(rf"{prefijo}-\d+", p.name):
-            continue
-        meta, _ = _leer_registro(p)
-        id_ = _normalizar_id(meta.get("id") or re.match(rf"{prefijo}-\d+", p.name).group(0))
-        filas.append(Registro(id_, tipo, meta.get("title") or meta.get("topic", ""), meta.get("status", ""),
-                              f"{MEM}/{carpeta}/{p.name}", meta.get("date", ""),
-                              meta.get("kind", ""), meta.get("next", ""), meta.get("review", ""),
-                              meta.get("metric", ""), meta.get("branch", ""), meta.get("repo", "")))
-    return filas
+    meta, _ = _leer_registro(p)
+    id_ = _normalizar_id(meta.get("id") or re.match(rf"{prefijo}-\d+", p.name).group(0))
+    return Registro(id_, tipo, meta.get("title") or meta.get("topic", ""), meta.get("status", ""),
+                    f"{MEM}/{carpeta}/{p.name}", meta.get("date", ""),
+                    meta.get("kind", ""), meta.get("next", ""), meta.get("review", ""),
+                    meta.get("metric", ""), meta.get("branch", ""), meta.get("repo", ""))
+
+
+def _registros_de(mem: Path, prefijo: str) -> list[Registro]:
+    return [_registro_de_archivo(p, prefijo) for p in _archivos_de(mem, prefijo)]
 
 
 def _catalogo(proyecto: str) -> list[Registro]:
