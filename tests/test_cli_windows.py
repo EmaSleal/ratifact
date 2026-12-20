@@ -5,7 +5,7 @@ import pytest
 
 from ratifact import cli
 
-SUBCOMANDOS = [["serve"], ["install"], ["upgrade"], ["doctor"], ["report"]]
+SUBCOMANDOS = [["serve"], ["install"], ["upgrade"], ["doctor"], ["report"], ["web"]]
 
 
 @pytest.fixture
@@ -13,7 +13,8 @@ def windows_sin_fcntl(monkeypatch):
     """Simulates win32 where `import fcntl` fails; modules that import it are forced to be re-imported."""
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setitem(sys.modules, "fcntl", None)
-    for nombre in ("esquema", "instalacion", "upgrade_aplicar", "instalar", "doctor", "upgrade", "app"):
+    for nombre in ("esquema", "instalacion", "upgrade_aplicar", "instalar", "doctor", "upgrade", "app",
+                   "panel_datos", "panel_servidor"):
         monkeypatch.delitem(sys.modules, f"ratifact.{nombre}", raising=False)
 
 
