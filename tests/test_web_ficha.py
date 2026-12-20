@@ -8,8 +8,8 @@ import time
 import pytest
 
 from ratifact import panel_ficha, panel_html
-from web_comun import (AVISOS_ESPERADOS, CSP, _agregar_proyecto, _inactivas, _memoria_v2, _pedir, _registro, con_problemas,  # noqa: F401
-                       hoy, puerto, sano)
+from web_comun import (AVISOS_ESPERADOS, CSP, _agregar_proyecto, _inactivas, _memoria_v2, _pedir,  # noqa: F401
+                       _registro, con_problemas, hoy, puerto, sano)
 
 
 @pytest.fixture
