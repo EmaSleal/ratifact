@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from ratifact import (cli, panel_busqueda, panel_datos, panel_docs, panel_ficha, panel_html, panel_html_base,
-                      panel_html_resumen, panel_resumen, panel_servidor, panel_tareas, recorrido)
+from ratifact import (cli, panel_barra, panel_busqueda, panel_datos, panel_docs, panel_estilos, panel_ficha,
+                      panel_html, panel_html_base, panel_html_inicio, panel_html_resumen, panel_resumen, panel_servidor, panel_tareas, recorrido)
 from ratifact.panel_datos import Fila
 from web_comun import (AVISOS_ESPERADOS, CSP, _agregar_proyecto, _commit, _foto, _inactivas, _memoria_v2,  # noqa: F401
                        _pedir, _registro, con_problemas, hoy, puerto, sano)
@@ -79,7 +79,8 @@ def test_pagina_muestra_grupos_totales_y_filas(sano, puerto):
     assert "<h2>Waiting items past their review date (1)</h2>" in cuerpo
     assert "<th>Review</th>" in cuerpo
     assert ('<tr><td><a href="/p/sano">sano</a></td><td class="id"><a href="/p/sano/P-001">P-001</a></td>'
-            '<td>Espera vencida</td><td class="fecha">2026-12-18</td></tr>') in cuerpo
+            '<td>Espera vencida</td><td class="fecha">2026-12-18 &middot; '
+            '<span class="vencido">1 day overdue</span></td></tr>') in cuerpo
     grupos = cuerpo.split("<h2>Next actions")[0]          # the three inbox groups, before the new sections
     for oculto in ("ADR-002", "T-002", "P-002", "P-003", "P-004"):
         assert oculto not in grupos
@@ -301,8 +302,8 @@ def test_puerto_invalido(valor, capsys):
 # ───────────────────────── structure ─────────────────────────
 
 @pytest.mark.parametrize("modulo", [panel_datos, panel_ficha, panel_docs, panel_busqueda, panel_html,
-                                    panel_servidor, recorrido, panel_html_base, panel_html_resumen, panel_resumen,
-                                    panel_tareas])
+                                    panel_servidor, recorrido, panel_html_base, panel_html_inicio, panel_estilos,
+                                    panel_barra, panel_html_resumen, panel_resumen, panel_tareas])
 def test_modulos_nuevos_no_superan_300_lineas(modulo):
     assert len(Path(modulo.__file__).read_text(encoding="utf-8").splitlines()) <= 300
 
@@ -311,7 +312,8 @@ def test_modulos_nuevos_no_superan_300_lineas(modulo):
                                           ("test_web_espera.py", 300), ("test_web_seguridad.py", 300),
                                           ("test_web_docs.py", 300), ("test_web_busqueda.py", 300),
                                           ("test_web_docs_seguridad.py", 300),
-                                          ("test_web_resumen.py", 300), ("test_web_tareas.py", 300)])
+                                          ("test_web_resumen.py", 300), ("test_web_tareas.py", 300), ("test_web_barra.py", 300),
+                                          ("test_web_tema.py", 300), ("test_web_diseno.py", 300)])
 def test_archivos_de_prueba_del_panel_acotados(archivo, tope):
     assert len((Path(__file__).parent / archivo).read_text(encoding="utf-8").splitlines()) <= tope
 

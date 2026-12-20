@@ -3,6 +3,8 @@ XSS escaping in query input and snippets, CSP form-action 'self' with GET /searc
 latency and byte-for-byte read-only check across memories and code repositories including .git."""
 from __future__ import annotations
 
+import re
+
 import threading
 import time
 from pathlib import Path
@@ -49,7 +51,8 @@ def test_rutas_doc_invalidas_o_excluidas_404_sin_datos_ni_eco(sano, entorno, pue
         assert estado == 404, ruta
         assert cuerpo == NO_ENCONTRADO, ruta
         assert cab["content-security-policy"] == [CSP], ruta
-        assert "SECRET" not in cuerpo and "DOTENV" not in cuerpo and "eco" not in cuerpo, ruta
+        visible = re.sub(r"<style>.*?</style>", "", cuerpo, flags=re.S)      # the stylesheet says "text-decoration"
+        assert "SECRET" not in cuerpo and "DOTENV" not in cuerpo and "eco" not in visible, ruta
 
 
 def test_documento_solo_abre_coincidencia_exacta_en_lista(sano, entorno):
