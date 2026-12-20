@@ -44,13 +44,13 @@ def secciones(r: Resumen) -> str:
     return acciones + objetivos + proyectos
 
 
-def tareas(v: VistaTareas) -> str:
+def tareas(v: VistaTareas, barra: str = "") -> str:
     """The `/tasks` page: open tasks grouped by status, with a link per project that has open tasks."""
     partes = [_VOLVER + "</p>\n", "<h1>Open tasks</h1>\n",
               "<p class=\"sub\">Read-only. Since when each task is in its status comes from the memory history.</p>\n"]
     if v.error_config:
         partes.append(f"<p class=\"avisos\">{_e(v.error_config)}</p>\n")
-        return _pagina("ratifact: tasks", "".join(partes))
+        return _pagina("ratifact: tasks", "".join(partes), barra)
     enlaces = [enlace(url_tareas(), "All projects") if v.filtro else "<strong>All projects</strong>"]
     enlaces.extend(f"<strong>{_e(p)}</strong>" if p == v.filtro else enlace(url_tareas(p), p) for p in v.proyectos)
     partes.append("<p class=\"nav\">Project: " + " &middot; ".join(enlaces) + "</p>\n")
@@ -65,4 +65,4 @@ def tareas(v: VistaTareas) -> str:
         celdas = [(_proyecto(f.proyecto), enlace(url_registro(f.proyecto, f.id), f.id), _e(f.titulo),
                    *((_e(f.estado or "(none)"),) if otro else ()), _e(f.desde)) for f in filas]
         partes.append(_tabla("Other statuses" if otro else estado, "No tasks.", cabeceras, celdas))
-    return _pagina("ratifact: tasks", "".join(partes))
+    return _pagina("ratifact: tasks", "".join(partes), barra)

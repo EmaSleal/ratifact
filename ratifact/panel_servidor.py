@@ -13,7 +13,7 @@ import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote
 
-from ratifact import (panel_busqueda, panel_datos, panel_docs, panel_ficha, panel_html, panel_html_resumen,
+from ratifact import (panel_barra, panel_busqueda, panel_datos, panel_docs, panel_ficha, panel_html, panel_html_resumen,
                       panel_resumen, panel_tareas, registros)
 
 DIRECCION = "127.0.0.1"     # fixed on purpose: there is no option to change it
@@ -98,30 +98,31 @@ def _pagina(ruta: tuple[str, ...]) -> str | None:
     if not ruta:
         hoy = registros._ahora().date()
         lectura = panel_datos.leer_todo()      # one read of the records for the inbox and the summary
-        return panel_html.inicio(panel_datos.bandeja(hoy, lectura), panel_resumen.resumen(hoy, lectura))
+        return panel_html.inicio(panel_datos.bandeja(hoy, lectura), panel_resumen.resumen(hoy, lectura),
+                                 panel_barra.barra("inbox", lectura))
     if len(ruta) == 1:
         f = panel_ficha.ficha(ruta[0])
-        return panel_html.ficha(f) if f is not None else None
+        return panel_html.ficha(f, panel_barra.barra(ruta[0])) if f is not None else None
     r = panel_ficha.registro(*ruta)
-    return panel_html.registro(r) if r is not None else None
+    return panel_html.registro(r, panel_barra.barra(ruta[0])) if r is not None else None
 
 
 def _despachar(path: str) -> str | None:
     """HTML of any supported route, or None (404)."""
     consulta = _consulta_busqueda(path)
     if consulta is not None:
-        return panel_html.busqueda(panel_busqueda.buscar(*consulta))
+        return panel_html.busqueda(panel_busqueda.buscar(*consulta), panel_barra.barra("search"))
     tareas = _consulta_tareas(path)
     if tareas is not None:
         v = panel_tareas.vista(tareas[0]) if tareas[1] else None
-        return panel_html_resumen.tareas(v) if v is not None else None
+        return panel_html_resumen.tareas(v, panel_barra.barra("tasks")) if v is not None else None
     docs = _ruta_docs(path)
     if docs is not None:
         if len(docs) == 1:
             lista = panel_docs.listar(docs[0])
-            return panel_html.documentos(lista) if lista is not None else None
+            return panel_html.documentos(lista, panel_barra.barra(docs[0])) if lista is not None else None
         doc = panel_docs.documento(docs[0], docs[1])
-        return panel_html.documento(doc) if doc is not None else None
+        return panel_html.documento(doc, panel_barra.barra(docs[0])) if doc is not None else None
     ruta = _ruta(path)
     return _pagina(ruta) if ruta is not None else None
 

@@ -6,29 +6,11 @@ from __future__ import annotations
 from html import escape
 from urllib.parse import quote
 
+from ratifact.panel_estilos import ESTILO
+
 # Blocks scripts, external resources and framing; only the page's own inline <style> and GET /search are allowed.
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; base-uri 'none'; form-action 'self'; "
        "frame-ancestors 'none'")
-
-_ESTILO = """
-body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 64rem; padding: 0 1rem; color: #1c1c1c; }
-h1 { font-size: 1.5rem; margin-bottom: .25rem; }
-h2 { font-size: 1.1rem; margin-top: 2rem; border-bottom: 1px solid #ddd; padding-bottom: .25rem; }
-p.sub { color: #555; margin-top: 0; }
-table { border-collapse: collapse; width: 100%; }
-th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid #eee; vertical-align: top; }
-th { color: #555; font-weight: 600; }
-td.id, td.fecha { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.vacio { color: #555; font-style: italic; }
-.avisos { background: #fff4e5; border: 1px solid #f0c27b; padding: .5rem 1rem; }
-p.nav { margin-bottom: 1rem; }
-a { color: #0b57a4; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f7f7f7; border: 1px solid #e5e5e5;
-      padding: .75rem; font-size: .9rem; }
-form.buscar { display: flex; gap: .5rem; margin: 1rem 0; }
-form.buscar input { flex: 1; padding: .4rem .6rem; font-size: 1rem; }
-form.buscar button { padding: .4rem .9rem; font-size: 1rem; }
-"""
 
 def _e(texto: str) -> str:
     return escape(str(texto), quote=True)
@@ -57,9 +39,19 @@ def enlace(href: str, texto: str) -> str:
     return f"<a href=\"{_e(href)}\">{_e(texto)}</a>"
 
 
-def _pagina(titulo: str, cuerpo: str) -> str:
+def _documento(titulo: str, cuerpo: str) -> str:
     return ("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
-            f"<title>{_e(titulo)}</title>\n<style>{_ESTILO}</style>\n</head>\n<body>\n{cuerpo}</body>\n</html>\n")
+            f"<title>{_e(titulo)}</title>\n<style>{ESTILO}</style>\n</head>\n<body>\n{cuerpo}</body>\n</html>\n")
+
+
+def _pagina(titulo: str, cuerpo: str, barra: str = "") -> str:
+    """Shell of a page with data. `barra` is the already-escaped navigation HTML; empty means none."""
+    return _documento(titulo, barra + cuerpo)
+
+
+def _pagina_error(titulo: str, cuerpo: str) -> str:
+    """Shell of the 403/404/405/500 pages: no navigation and no data, by construction."""
+    return _documento(titulo, cuerpo)
 
 
 def _form_busqueda(consulta: str = "") -> str:
