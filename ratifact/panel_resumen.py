@@ -1,7 +1,7 @@
 """Home page data of `ratifact web` beyond the inbox: next actions (open actionable items), active objectives with
 their linked tasks and the last change of every project's memory. Read-only, computed on every call (no cache, no
-index). Projects that cannot be read are left out of the first two; the activity list covers every registered
-project."""
+index). Projects that cannot be read are left out of the first two (the page warns about them); the activity
+list covers every registered project."""
 from __future__ import annotations
 
 import datetime as _dt
@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from ratifact import config, informe_flujo
-from ratifact.panel_datos import SIN_DATO, _leer_proyecto, _proyectos_config, texto_desde
+from ratifact.panel_datos import SIN_DATO, Lectura, leer_todo, texto_desde
 from ratifact.registros import _clave_id, _normalizar_id
 
 TOPE_ACCIONES = 3       # open actionable items shown per project; the rest is counted and linked
@@ -79,17 +79,13 @@ def _actividad(proyectos: list[str], hoy: _dt.date) -> list[Actividad]:
             else Actividad(n, texto_desde(cambios[n][0].astimezone().date(), hoy), cambios[n][1]) for n in orden]
 
 
-def resumen(hoy: _dt.date) -> Resumen:
-    proyectos = _proyectos_config()
-    if isinstance(proyectos, str):
+def resumen(hoy: _dt.date, lectura: Lectura | None = None) -> Resumen:
+    lectura = lectura or leer_todo()
+    if lectura.error_config:
         return Resumen([], [], [])
     acciones: list[AccionesProyecto] = []
     objetivos: list[Objetivo] = []
-    nombres = sorted(proyectos)
-    for nombre in nombres:
-        mem, filas, _ = _leer_proyecto(nombre, ("OBJ", "T", "P"))
-        if mem is None:
-            continue
+    for nombre, (_, filas) in lectura.datos.items():
         abiertas = sorted((r for r in filas["P"] if r.estado == "open" and r.kind == "actionable"),
                           key=lambda r: _clave_id(r.id), reverse=True)
         if abiertas:
@@ -102,4 +98,5 @@ def resumen(hoy: _dt.date) -> Resumen:
             objetivos.append(Objetivo(nombre, o.id, o.titulo, o.metric,
                                       sum(e not in ("merged", "discarded") for e in estados),
                                       estados.count("merged"), estados.count("discarded")))
+    nombres = sorted([*lectura.datos, *(a.proyecto for a in lectura.avisos)])
     return Resumen(acciones, objetivos, _actividad(nombres, hoy))

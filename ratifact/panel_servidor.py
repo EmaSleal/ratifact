@@ -97,7 +97,8 @@ def _pagina(ruta: tuple[str, ...]) -> str | None:
     """HTML of / and /p/ routes, read now from disk, or None if what it names does not exist."""
     if not ruta:
         hoy = registros._ahora().date()
-        return panel_html.inicio(panel_datos.bandeja(hoy), panel_resumen.resumen(hoy))
+        lectura = panel_datos.leer_todo()      # one read of the records for the inbox and the summary
+        return panel_html.inicio(panel_datos.bandeja(hoy, lectura), panel_resumen.resumen(hoy, lectura))
     if len(ruta) == 1:
         f = panel_ficha.ficha(ruta[0])
         return panel_html.ficha(f) if f is not None else None

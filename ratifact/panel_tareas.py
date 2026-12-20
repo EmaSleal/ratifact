@@ -6,7 +6,7 @@ import datetime as _dt
 from typing import NamedTuple
 
 from ratifact import registros
-from ratifact.panel_datos import Aviso, _leer_proyecto, _proyectos_config, desde_estado, texto_desde
+from ratifact.panel_datos import Aviso, Lectura, desde_estado, leer_todo, texto_desde
 from ratifact.registros import _clave_id
 
 ESTADOS_ABIERTOS = ("todo", "in_progress", "in_review", "changes_requested", "failed")
@@ -30,24 +30,19 @@ class VistaTareas(NamedTuple):
     error_config: str = ""
 
 
-def vista(filtro: str = "", hoy: _dt.date | None = None) -> VistaTareas | None:
+def vista(filtro: str = "", hoy: _dt.date | None = None, lectura: Lectura | None = None) -> VistaTareas | None:
     """Open tasks of every project (or of `filtro` only), or None if `filtro` is not a registered project."""
-    proyectos = _proyectos_config()
-    if isinstance(proyectos, str):
-        return None if filtro else VistaTareas([], [], [], "", proyectos)
-    if filtro and filtro not in proyectos:
+    lectura = lectura or leer_todo()
+    if lectura.error_config:
+        return None if filtro else VistaTareas([], [], [], "", lectura.error_config)
+    if filtro and filtro not in lectura.datos and filtro not in {a.proyecto for a in lectura.avisos}:
         return None
     hoy = hoy or registros._ahora().date()
-    avisos: list[Aviso] = []
+    # same reading as the home page, so a project is "not read" here exactly when it is there
+    avisos = [a for a in lectura.avisos if not filtro or a.proyecto == filtro]
     con_tareas: list[str] = []
     filas: list[tuple[FilaTarea, _dt.date | None]] = []
-    for nombre in sorted(proyectos):
-        # same records as the inbox reads, so a project is "not read" here exactly when it is there
-        mem, datos, motivo = _leer_proyecto(nombre, ("ADR", "T", "P"))
-        if mem is None:
-            if not filtro or nombre == filtro:
-                avisos.append(Aviso(nombre, motivo))
-            continue
+    for nombre, (mem, datos) in lectura.datos.items():
         abiertas = [r for r in datos["T"] if r.estado not in CERRADAS]
         if not abiertas:
             continue
