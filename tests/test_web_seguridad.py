@@ -7,8 +7,8 @@ import re
 
 import pytest
 
-from ratifact import panel_ficha, panel_html
-from web_comun import CSP, _pedir, _registro, hoy, puerto, sano  # noqa: F401
+from ratifact import panel_ficha, panel_html, panel_servidor
+from web_comun import CSP, _agregar_proyecto, _memoria_v2, _pedir, _registro, hoy, puerto, sano  # noqa: F401
 
 NO_ENCONTRADO = panel_html.error(404, "Not found.")
 SIN_ACTIVO = re.compile(r"<script|<link|<img|<iframe|\bsrc=|\bhref=(?!\"/(?!/))|https?://|@import|url\(|\bon\w+=")
@@ -39,6 +39,29 @@ def test_rutas_invalidas_404_sin_datos(sano, puerto, ruta):
     assert estado == 404
     assert cuerpo == NO_ENCONTRADO
     assert cab["content-security-policy"] == [CSP]
+
+
+@pytest.mark.parametrize("ruta,esperado", [
+    ("/", ()), ("/?x=1", ()), ("/p/sano", ("sano",)), ("/p/sano/T-001", ("sano", "T-001")),
+    ("/p/a%20b%26c%3C", ("a b&c<",)), ("/p/acentuaci%C3%B3n", ("acentuación",)),
+    ("/p/..", None), ("/p/.", None), ("/p/%2e%2e", None), ("/p/%2E", None), ("/p/%2e%2e%2f", None),
+    ("/p/a%2fb", None), ("/p/a%5cb", None), ("/p/a%00", None), ("/p/%ff", None), ("/p/%c3%28", None),
+    ("/p/%zz", None), ("/p/a%2", None), ("/p//etc", None), ("/p/a/", None), ("/p/a/b/c", None), ("/x/a", None),
+    ("http://127.0.0.1/p/a", None), ("/etc/passwd", None)])
+def test_ruta_se_decodifica_por_segmento(ruta, esperado):
+    assert panel_servidor._ruta(ruta) == esperado
+
+
+@pytest.mark.parametrize("nombre,ruta", [("..", "/p/%2e%2e"), ("a/b", "/p/a%2fb"), ("a\\b", "/p/a%5cb"),
+                                         (".", "/p/."), ("a\x00", "/p/a%00")])
+def test_nombre_registrado_peligroso_no_se_abre_por_url(entorno, srv, puerto, nombre, ruta):
+    mem = _memoria_v2(entorno["base"] / ".ratifact" / "peligro")
+    _registro(mem, "decisions", "ADR-001-x.md", {"id": "ADR-001", "title": "X", "status": "proposed"})
+    _agregar_proyecto(entorno, nombre, entorno["base"] / "no-existe", mem)
+    assert panel_ficha.ficha(nombre) is not None       # the name exists, but its URL is refused
+    for r in (ruta, ruta + "/ADR-001"):
+        estado, _, cuerpo = _pedir(puerto, ruta=r)
+        assert estado == 404 and cuerpo == NO_ENCONTRADO
 
 
 def test_el_texto_pedido_no_se_repite(sano, puerto):
