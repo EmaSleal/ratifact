@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 from typing import NamedTuple
 
-from ratifact import catalogo
+from ratifact import catalogo, panel_docs
 from ratifact.panel_datos import _dentro, _leer_proyecto, _problema_memoria, _proyectos_config
 from ratifact.registros import _normalizar_id
 
@@ -25,6 +25,8 @@ class Ficha(NamedTuple):
     tareas: list = []
     pendientes: list = []
     decisiones: list = []
+    documentos: int = 0
+    aviso_documentos: str = ""
 
 
 class Pagina(NamedTuple):
@@ -69,11 +71,13 @@ def ficha(nombre: str) -> Ficha | None:
     if mem is None:
         return Ficha(nombre, motivo)
     indice, aviso = _indice(mem)
+    total_docs, aviso_docs = panel_docs.resumen(nombre, mem)
     return Ficha(nombre, "", indice, aviso,
                  [r for r in filas["OBJ"] if r.estado == "active"],
                  [r for r in filas["T"] if r.estado not in CERRADAS],
                  [r for r in filas["P"] if r.estado == "open"],
-                 sorted(filas["ADR"], key=lambda r: r.estado != "proposed"))
+                 sorted(filas["ADR"], key=lambda r: r.estado != "proposed"),
+                 total_docs, aviso_docs)
 
 
 def _id_de_nombre(archivo: Path, prefijo: str) -> str:

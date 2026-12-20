@@ -1,19 +1,19 @@
 """HTTP server of `ratifact web`: listens only on 127.0.0.1, answers GET and HEAD only, rejects any Host other than
 127.0.0.1:<port> or localhost:<port> (against DNS rebinding) and sends no CORS headers. It only reads: each request
-builds its page again from disk. Routes: "/" (inbox), "/p/<project>" (project page) and "/p/<project>/<id>" (record
-page), with the project name percent-encoded; anything else, or a segment that does not decode cleanly, is a 404
-that never repeats what was asked. Each connection gets its own thread and a fixed time limit, so an idle connection
-(a browser's speculative one) never blocks the page and Ctrl+C never waits for it."""
+builds its page again from disk. Routes: "/" (inbox), "/p/<project>" (project page), "/p/<project>/<id>" (record
+page), "/d/<project>" (documents list), "/d/<project>/<path>" (document page) and "/search?q=…" (cross-project
+search); anything else, or a segment that does not decode cleanly, is a 404 that never repeats what was asked. Each
+connection gets its own thread and a fixed time limit, so an idle connection never blocks the page and Ctrl+C never
+waits for it."""
 from __future__ import annotations
 
 import errno
 import re
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
+from urllib.parse import parse_qsl, unquote
 
-from urllib.parse import unquote
-
-from ratifact import panel_datos, panel_ficha, panel_html
+from ratifact import panel_busqueda, panel_datos, panel_docs, panel_ficha, panel_html
 
 DIRECCION = "127.0.0.1"     # fixed on purpose: there is no option to change it
 PUERTO_POR_DEFECTO = 8737
@@ -22,18 +22,11 @@ _CORTES_DEL_CLIENTE = (BrokenPipeError, ConnectionResetError)
 _ESCAPE_ROTO = re.compile(r"%(?![0-9A-Fa-f]{2})")
 
 
-def _ruta(path: str) -> tuple[str, ...] | None:
-    """() for the inbox, (project,) or (project, id) decoded, or None (404). The path is split on "/" before
-    decoding, so an encoded "/" never separates segments; empty, ".", ".." and null-byte segments, broken escapes
-    and invalid UTF-8 are rejected."""
-    path = path.split("?", 1)[0].split("#", 1)[0]
-    if path == "/":
-        return ()
-    partes = path.split("/")
-    if len(partes) not in (3, 4) or partes[0] or partes[1] != "p":
-        return None
+def _segmentos(crudos: list[str]) -> tuple[str, ...] | None:
+    """Decodes path segments split on "/" before decoding; rejects empty, ".", "..", null bytes, slashes and
+    broken escapes or invalid UTF-8."""
     segmentos = []
-    for crudo in partes[2:]:
+    for crudo in crudos:
         if not crudo or _ESCAPE_ROTO.search(crudo):
             return None
         try:
@@ -46,8 +39,48 @@ def _ruta(path: str) -> tuple[str, ...] | None:
     return tuple(segmentos)
 
 
+def _ruta(path: str) -> tuple[str, ...] | None:
+    """() for the inbox, (project,) or (project, id) decoded, or None (404). Rules for /p/ stay strict (2-3 parts)."""
+    path = path.split("?", 1)[0].split("#", 1)[0]
+    if path == "/":
+        return ()
+    partes = path.split("/")
+    if len(partes) not in (3, 4) or partes[0] or partes[1] != "p":
+        return None
+    return _segmentos(partes[2:])
+
+
+def _ruta_docs(path: str) -> tuple[str, ...] | None:
+    """(project,) for /d/<project>, (project, relative_path) for /d/<project>/<seg…>, or None."""
+    path = path.split("?", 1)[0].split("#", 1)[0]
+    partes = path.split("/")
+    if len(partes) < 3 or partes[0] or partes[1] != "d":
+        return None
+    segs = _segmentos(partes[2:])
+    if segs is None:
+        return None
+    return (segs[0],) if len(segs) == 1 else (segs[0], "/".join(segs[1:]))
+
+
+def _consulta_busqueda(path: str) -> tuple[str | None, str] | None:
+    """(q, error) for /search[?…], or None for any other path. Bad query encoding yields an error message, never 500."""
+    base, _, qs = path.split("#", 1)[0].partition("?")
+    if base != "/search":
+        return None
+    if not qs:
+        return "", ""
+    try:
+        pares = parse_qsl(qs, keep_blank_values=True, errors="strict")
+    except UnicodeDecodeError:
+        return None, "The search query is not valid UTF-8."
+    for k, v in pares:
+        if k == "q":
+            return v, ""
+    return "", ""
+
+
 def _pagina(ruta: tuple[str, ...]) -> str | None:
-    """HTML of the route, read now from disk, or None if what it names does not exist."""
+    """HTML of / and /p/ routes, read now from disk, or None if what it names does not exist."""
     if not ruta:
         return panel_html.inicio(panel_datos.bandeja())
     if len(ruta) == 1:
@@ -55,6 +88,22 @@ def _pagina(ruta: tuple[str, ...]) -> str | None:
         return panel_html.ficha(f) if f is not None else None
     r = panel_ficha.registro(*ruta)
     return panel_html.registro(r) if r is not None else None
+
+
+def _despachar(path: str) -> str | None:
+    """HTML of any supported route, or None (404)."""
+    consulta = _consulta_busqueda(path)
+    if consulta is not None:
+        return panel_html.busqueda(panel_busqueda.buscar(*consulta))
+    docs = _ruta_docs(path)
+    if docs is not None:
+        if len(docs) == 1:
+            lista = panel_docs.listar(docs[0])
+            return panel_html.documentos(lista) if lista is not None else None
+        doc = panel_docs.documento(docs[0], docs[1])
+        return panel_html.documento(doc) if doc is not None else None
+    ruta = _ruta(path)
+    return _pagina(ruta) if ruta is not None else None
 
 
 class Manejador(BaseHTTPRequestHandler):
@@ -95,9 +144,8 @@ class Manejador(BaseHTTPRequestHandler):
             self._responder(405, panel_html.error(405, "Method not allowed: this page is read-only."),
                             {"Allow": "GET, HEAD"})
             return
-        ruta = _ruta(self.path)
         try:
-            pagina = _pagina(ruta) if ruta is not None else None
+            pagina = _despachar(self.path)
         except Exception:      # never a traceback in a response
             self._responder(500, panel_html.error(500, "Internal error while reading the memories."))
             return

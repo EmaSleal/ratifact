@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from ratifact import cli, panel_datos, panel_ficha, panel_html, panel_servidor
+from ratifact import cli, panel_busqueda, panel_datos, panel_docs, panel_ficha, panel_html, panel_servidor, recorrido
 from ratifact.panel_datos import Fila
 from web_comun import (AVISOS_ESPERADOS, CSP, _agregar_proyecto, _commit, _foto, _inactivas, _memoria_v2,  # noqa: F401
                        _pedir, _registro, con_problemas, hoy, puerto, sano)
@@ -292,15 +292,31 @@ def test_puerto_invalido(valor, capsys):
 
 # ───────────────────────── structure ─────────────────────────
 
-@pytest.mark.parametrize("modulo", [panel_datos, panel_ficha, panel_html, panel_servidor])
+@pytest.mark.parametrize("modulo", [panel_datos, panel_ficha, panel_docs, panel_busqueda, panel_html,
+                                    panel_servidor, recorrido])
 def test_modulos_nuevos_no_superan_300_lineas(modulo):
     assert len(Path(modulo.__file__).read_text(encoding="utf-8").splitlines()) <= 300
 
 
-@pytest.mark.parametrize("archivo,tope", [("test_web.py", 523), ("web_comun.py", 300), ("test_web_ficha.py", 300),
-                                          ("test_web_espera.py", 300), ("test_web_seguridad.py", 300)])
+@pytest.mark.parametrize("archivo,tope", [("test_web.py", 499), ("web_comun.py", 300), ("test_web_ficha.py", 300),
+                                          ("test_web_espera.py", 300), ("test_web_seguridad.py", 300),
+                                          ("test_web_docs.py", 300), ("test_web_busqueda.py", 300),
+                                          ("test_web_docs_seguridad.py", 300)])
 def test_archivos_de_prueba_del_panel_acotados(archivo, tope):
     assert len((Path(__file__).parent / archivo).read_text(encoding="utf-8").splitlines()) <= tope
+
+
+def test_panel_no_importa_herramientas():
+    import ast
+    raiz = Path(panel_servidor.__file__).parent
+    for archivo in sorted([*raiz.glob("panel_*.py"), raiz / "recorrido.py"]):
+        arbol = ast.parse(archivo.read_text(encoding="utf-8"))
+        for nodo in ast.walk(arbol):
+            if isinstance(nodo, ast.Import):
+                for a in nodo.names:
+                    assert not a.name.startswith(("ratifact.herramientas", "ratifact.app")), (archivo.name, a.name)
+            elif isinstance(nodo, ast.ImportFrom) and nodo.module:
+                assert not nodo.module.startswith(("ratifact.herramientas", "ratifact.app")), (archivo.name, nodo.module)
 
 
 # ───────────────────────── idle connections, time limit, hang-ups, Ctrl+C ─────────────────────────
