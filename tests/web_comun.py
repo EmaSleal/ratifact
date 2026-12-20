@@ -17,7 +17,7 @@ from ratifact import panel_servidor, registros
 from ratifact.panel_datos import Aviso
 
 HOY = dt.datetime(2026, 12, 19, 12, 0, 0)
-CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; base-uri 'none'; form-action 'none'; "
+CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; base-uri 'none'; form-action 'self'; "
        "frame-ancestors 'none'")
 
 

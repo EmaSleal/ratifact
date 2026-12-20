@@ -13,15 +13,17 @@ from web_comun import CSP, _agregar_proyecto, _memoria_v2, _pedir, _registro, ho
 NO_ENCONTRADO = panel_html.error(404, "Not found.")
 SIN_ACTIVO = re.compile(r"<script|<link|<img|<iframe|\bsrc=|\bhref=(?!\"/(?!/))|https?://|@import|url\(|\bon\w+=")
 ETIQUETAS = {"html", "head", "meta", "title", "style", "body", "h1", "h2", "p", "a", "pre", "table", "tr", "th", "td",
-             "ul", "li", "strong", "div", "!DOCTYPE"}
-ATRIBUTOS = {"lang", "charset", "class", "href"}
+             "ul", "li", "strong", "div", "form", "input", "button", "!DOCTYPE"}
+ATRIBUTOS = {"lang", "charset", "class", "href", "method", "action", "type", "name", "value", "placeholder"}
 
 
 def _solo_marcado_propio(cuerpo: str) -> None:
-    """Every tag is one the pages write, with only their attributes, and every link is an internal path."""
+    """Every tag is one the pages write, with only their attributes, every link is internal, and any form is GET /search."""
     for nombre, atributos in re.findall(r"</?(!?[A-Za-z][A-Za-z0-9]*)([^>]*)>", cuerpo):
         assert nombre in ETIQUETAS, nombre
         assert set(re.findall(r"([\w-]+)=", atributos)) <= ATRIBUTOS, atributos
+        if nombre == "form" and atributos.strip():
+            assert 'method="get"' in atributos and 'action="/search"' in atributos, atributos
     hrefs = re.findall(r'href="([^"]*)"', cuerpo)
     assert hrefs and all(h.startswith("/") and not h.startswith("//") for h in hrefs)
 

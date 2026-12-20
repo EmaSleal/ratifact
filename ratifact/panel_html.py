@@ -1,15 +1,19 @@
 """HTML of `ratifact web`: static pages, no JavaScript and no network resources. Every text that comes from a
-record or from the configuration is escaped here, and the only links are internal paths that start with "/"."""
+record, a document, a query or the configuration is escaped here, and the only links are internal paths starting
+with "/"."""
 from __future__ import annotations
 
 from html import escape
 from urllib.parse import quote
 
+from ratifact.panel_busqueda import Busqueda, Resultado
 from ratifact.panel_datos import Bandeja, Fila
+from ratifact.panel_docs import ListaDocs, PaginaDoc
 from ratifact.panel_ficha import Ficha, Pagina
+from ratifact.plurales import contar
 
-# Blocks scripts, external resources, forms and framing; only the page's own inline <style> is allowed.
-CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; base-uri 'none'; form-action 'none'; "
+# Blocks scripts, external resources and framing; only the page's own inline <style> and GET /search are allowed.
+CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; base-uri 'none'; form-action 'self'; "
        "frame-ancestors 'none'")
 
 _ESTILO = """
@@ -27,6 +31,9 @@ p.nav { margin-bottom: 1rem; }
 a { color: #0b57a4; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f7f7f7; border: 1px solid #e5e5e5;
       padding: .75rem; font-size: .9rem; }
+form.buscar { display: flex; gap: .5rem; margin: 1rem 0; }
+form.buscar input { flex: 1; padding: .4rem .6rem; font-size: 1rem; }
+form.buscar button { padding: .4rem .9rem; font-size: 1rem; }
 """
 
 # (title of the group, header of its date column, text when empty)
@@ -47,6 +54,14 @@ def url_registro(proyecto: str, id_: str) -> str:
     return f"{url_proyecto(proyecto)}/{quote(id_, safe='')}"
 
 
+def url_documentos(proyecto: str) -> str:
+    return "/d/" + quote(proyecto, safe="")
+
+
+def url_documento(proyecto: str, ruta: str) -> str:
+    return f"{url_documentos(proyecto)}/" + "/".join(quote(s, safe="") for s in ruta.split("/"))
+
+
 def enlace(href: str, texto: str) -> str:
     """A link to an internal path (always starts with "/"; never another scheme or host)."""
     if not href.startswith("/") or href.startswith("//"):
@@ -57,6 +72,12 @@ def enlace(href: str, texto: str) -> str:
 def _pagina(titulo: str, cuerpo: str) -> str:
     return ("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
             f"<title>{_e(titulo)}</title>\n<style>{_ESTILO}</style>\n</head>\n<body>\n{cuerpo}</body>\n</html>\n")
+
+
+def _form_busqueda(consulta: str = "") -> str:
+    return ("<form class=\"buscar\" method=\"get\" action=\"/search\">\n"
+            f"<input type=\"search\" name=\"q\" value=\"{_e(consulta)}\" placeholder=\"Search all projects\">\n"
+            "<button type=\"submit\">Search</button>\n</form>\n")
 
 
 def _grupo(titulo: str, columna_fecha: str, texto_vacio: str, filas: list[Fila]) -> str:
@@ -74,13 +95,13 @@ def _grupo(titulo: str, columna_fecha: str, texto_vacio: str, filas: list[Fila])
 
 
 def inicio(b: Bandeja) -> str:
-    """The inbox page: a configuration error, or the three groups plus the projects that could not be read."""
+    """The inbox page: a configuration error, or the search form, warnings and three groups."""
     cabecera = "<h1>ratifact inbox</h1>\n"
     if b.error_config:
         return _pagina("ratifact inbox", cabecera + f"<p class=\"avisos\">{_e(b.error_config)}</p>\n")
     leidos = b.proyectos - len(b.avisos)
     partes = [cabecera, f"<p class=\"sub\">Read-only. {leidos} of {b.proyectos} projects read. "
-                        "Decisions are still accepted from your client.</p>\n"]
+                        "Decisions are still accepted from your client.</p>\n", _form_busqueda()]
     if b.avisos:
         partes.append(f"<div class=\"avisos\">\n<h2>Projects not read ({len(b.avisos)})</h2>\n<ul>\n")
         partes.extend(f"<li><strong>{enlace(url_proyecto(a.proyecto), a.proyecto)}</strong>: {_e(a.motivo)}</li>\n"
@@ -106,7 +127,7 @@ def _tabla(titulo: str, vacio: str, cabeceras: tuple[str, ...], filas: list[tupl
 
 
 def ficha(f: Ficha) -> str:
-    """Project page: INDEX.md as stored, active objectives, open tasks, open items and decisions (proposed first)."""
+    """Project page: INDEX.md, active objectives, open tasks, open items, decisions (proposed first) and documents."""
     titulo = f"ratifact: {f.proyecto}"
     partes = [_VOLVER + "</p>\n", f"<h1>{_e(f.proyecto)}</h1>\n",
               "<p class=\"sub\">Read-only project page. Decisions are still accepted from your client.</p>\n"]
@@ -126,6 +147,10 @@ def ficha(f: Ficha) -> str:
                          [(ref(r), _e(r.titulo), _e(r.kind), _e(r.next)) for r in f.pendientes]))
     partes.append(_tabla("Decisions", "No decisions.", ("Id", "Title", "Status"),
                          [(ref(r), _e(r.titulo), _e(r.estado)) for r in f.decisiones]))
+    partes.append(f"<h2>Documents ({f.documentos})</h2>\n")
+    if f.aviso_documentos:
+        partes.append(f"<p class=\"avisos\">{_e(f.aviso_documentos)}</p>\n")
+    partes.append(f"<p>{enlace(url_documentos(f.proyecto), 'View documents')}</p>\n")
     return _pagina(titulo, "".join(partes))
 
 
@@ -140,6 +165,88 @@ def registro(r: Pagina) -> str:
     else:
         partes.append(f"<pre>{_e(r.texto)}</pre>\n")
     return _pagina(f"ratifact: {r.proyecto} {r.id}", "".join(partes))
+
+
+def documentos(lista: ListaDocs) -> str:
+    """Project documents page: `.md` and `.txt` files grouped by folder in stable order."""
+    titulo = f"ratifact: {lista.proyecto} documents"
+    partes = [_VOLVER + " &middot; " + enlace(url_proyecto(lista.proyecto), lista.proyecto) + "</p>\n",
+              f"<h1>Documents &mdash; {_e(lista.proyecto)}</h1>\n"]
+    if lista.motivo:
+        partes.append(f"<p class=\"avisos\">This project could not be read: {_e(lista.motivo)}</p>\n")
+        return _pagina(titulo, "".join(partes))
+    partes.append(f"<p class=\"sub\">Read-only project documents ({contar(lista.total, 'document')}).</p>\n")
+    if lista.aviso_codigo:
+        partes.append(f"<p class=\"avisos\">{_e(lista.aviso_codigo)}</p>\n")
+    if not lista.grupos:
+        partes.append("<p class=\"vacio\">No documents.</p>\n")
+        return _pagina(titulo, "".join(partes))
+    for carpeta, rutas in lista.grupos:
+        partes.append(f"<h2>{_e(carpeta)} ({len(rutas)})</h2>\n<ul>\n")
+        partes.extend(f"<li>{enlace(url_documento(lista.proyecto, r), r)}</li>\n" for r in rutas)
+        partes.append("</ul>\n")
+    return _pagina(titulo, "".join(partes))
+
+
+def documento(doc: PaginaDoc) -> str:
+    """Single document page: full plain text with line wrap and links to list, project page and inbox."""
+    nav = (_VOLVER + " &middot; " + enlace(url_proyecto(doc.proyecto), doc.proyecto)
+           + " &middot; " + enlace(url_documentos(doc.proyecto), "Documents") + "</p>\n")
+    partes = [nav, f"<h1>{_e(doc.ruta)}</h1>\n",
+              f"<p class=\"sub\">Project: {_e(doc.proyecto)} &middot; Read-only plain text.</p>\n"]
+    if doc.motivo:
+        partes.append(f"<p class=\"avisos\">{_e(doc.motivo)}</p>\n")
+    else:
+        partes.append(f"<pre>{_e(doc.texto)}</pre>\n")
+    return _pagina(f"ratifact: {doc.proyecto} {doc.ruta}", "".join(partes))
+
+
+def _href_resultado(r: Resultado) -> str:
+    if r.clase == "registro":
+        return url_registro(r.proyecto, r.id_o_ruta)
+    if r.clase == "indice":
+        return url_proyecto(r.proyecto)
+    return url_documento(r.proyecto, r.id_o_ruta)
+
+
+def busqueda(res: Busqueda) -> str:
+    """Cross-project search results page: GET form, warnings for incomplete projects/skipped files, and groups."""
+    partes = [_VOLVER + "</p>\n", "<h1>Search</h1>\n", _form_busqueda(res.consulta)]
+    if res.error_config:
+        partes.append(f"<p class=\"avisos\">{_e(res.error_config)}</p>\n")
+        return _pagina("ratifact: search", "".join(partes))
+    if res.error:
+        partes.append(f"<p class=\"avisos\">{_e(res.error)}</p>\n")
+        return _pagina("ratifact: search", "".join(partes))
+    if res.avisos:
+        partes.append(f"<div class=\"avisos\">\n<h2>Incomplete search ({len(res.avisos)})</h2>\n")
+        resumen_omitidos = []
+        if res.omitidos_ilegibles:
+            resumen_omitidos.append(f"{contar(res.omitidos_ilegibles, 'unreadable file')} skipped")
+        if res.omitidos_tamano:
+            resumen_omitidos.append(f"{contar(res.omitidos_tamano, 'file')} over the size limit skipped")
+        if resumen_omitidos:
+            partes.append(f"<p>Skipped files: {_e(', '.join(resumen_omitidos))}.</p>\n")
+        partes.append("<ul>\n")
+        partes.extend(f"<li><strong>{enlace(url_proyecto(a.proyecto), a.proyecto)}</strong>: {_e(a.motivo)}</li>\n"
+                      for a in res.avisos)
+        partes.append("</ul>\n</div>\n")
+    if not res.grupos:
+        partes.append("<p class=\"vacio\">No matches.</p>\n")
+        return _pagina(f"ratifact: search {res.consulta}", "".join(partes))
+    for g in res.grupos:
+        partes.append(f"<h2>{enlace(url_proyecto(g.proyecto), g.proyecto)} ({g.total})</h2>\n"
+                      "<table>\n<tr><th>Project</th><th>Id / Path</th><th>Title</th><th>Status</th>"
+                      "<th>Match</th></tr>\n")
+        for f in g.filas:
+            partes.append(f"<tr><td>{enlace(url_proyecto(f.proyecto), f.proyecto)}</td>"
+                          f"<td class=\"id\">{enlace(_href_resultado(f), f.id_o_ruta)}</td>"
+                          f"<td>{_e(f.titulo)}</td><td>{_e(f.estado)}</td><td>{_e(f.fragmento)}</td></tr>\n")
+        partes.append("</table>\n")
+        if g.omitidos:
+            partes.append(f"<p class=\"sub\">{contar(g.omitidos, 'more match', 'more matches')} omitted in "
+                          f"{_e(g.proyecto)}.</p>\n")
+    return _pagina(f"ratifact: search {res.consulta}", "".join(partes))
 
 
 def error(estado: int, mensaje: str) -> str:
