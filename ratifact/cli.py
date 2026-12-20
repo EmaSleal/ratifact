@@ -1,6 +1,6 @@
 """Comando `ratifact` (ADR-032): `serve` (servidor MCP por stdio, lo que lanzan los clientes), `install` (configura
-los clientes MCP y /run-task, T-013), `report` (resumen del uso), `doctor` (diagnóstico de solo lectura) y `upgrade`
-(paso explícito de ADR-029). `install` y `upgrade` sin `--apply` solo muestran el plan.
+los clientes MCP y /run-task, T-013), `report` (resumen del uso), `doctor` (diagnóstico de solo lectura), `upgrade`
+(paso explícito de ADR-029) y `web` (bandeja local de solo lectura, ADR-068). `install` y `upgrade` sin `--apply` solo muestran el plan.
 `ratifact --version` muestra la versión."""
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def _parser() -> argparse.ArgumentParser:
     from ratifact.informe import argumentos
     ap = argparse.ArgumentParser(prog="ratifact", description="Project memory MCP server (ratifact).")
     ap.add_argument("--version", action="version", version=f"ratifact {__version__}")
-    sub = ap.add_subparsers(dest="comando", metavar="{serve,install,report,doctor,upgrade}")
+    sub = ap.add_subparsers(dest="comando", metavar="{serve,install,report,doctor,upgrade,web}")
     sub.required = True
     sub.add_parser("serve", help="run the MCP server over stdio (what the clients launch)")
     from ratifact.clientes import NOMBRES
@@ -38,7 +38,19 @@ def _parser() -> argparse.ArgumentParser:
     modo = up.add_mutually_exclusive_group()
     modo.add_argument("--apply", action="store_true", help="execute the plan (close every client first)")
     modo.add_argument("--dry-run", action="store_true", help="only show the plan (the default)")
+    web = sub.add_parser("web", help="read-only local inbox of every project at http://127.0.0.1:<port>/")
+    web.add_argument("--port", type=_puerto, default=8737, help="port to listen on (default 8737; 0 picks a free one)")
     return ap
+
+
+def _puerto(texto: str) -> int:
+    try:
+        n = int(texto)
+    except ValueError:
+        n = -1
+    if not 0 <= n <= 65535:
+        raise argparse.ArgumentTypeError(f"invalid port: {texto!r} (0-65535)")
+    return n
 
 
 _MENSAJE_WINDOWS = ("ratifact: native Windows is not supported yet; ratifact works on Linux, macOS "
@@ -71,6 +83,9 @@ def main(argv: list[str] | None = None) -> None:
     elif a.comando == "doctor":
         from ratifact import doctor
         sys.exit(doctor.main())
+    elif a.comando == "web":
+        from ratifact import panel_servidor
+        sys.exit(panel_servidor.main(puerto=a.port))
     else:
         from ratifact import upgrade
         sys.exit(upgrade.main(aplicar=a.apply))
