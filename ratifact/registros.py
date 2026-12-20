@@ -69,8 +69,9 @@ def _ahora() -> _dt.datetime:
 
 # ───────────────────────── registros con frontmatter ─────────────────────────
 
-def _leer_registro(ruta: Path) -> tuple[dict, str]:
-    texto = ruta.read_text(encoding="utf-8")
+def _interpretar_registro(texto: str) -> tuple[dict, str]:
+    """(frontmatter, body) of a record's text already in memory. CRLF and lone CR line breaks count as "\n"."""
+    texto = texto.replace("\r\n", "\n").replace("\r", "\n")
     m = re.match(r"^---\n(.*?)\n---\n?(.*)$", texto, re.S)
     if not m:
         return {}, texto
@@ -80,6 +81,10 @@ def _leer_registro(ruta: Path) -> tuple[dict, str]:
             k, v = linea.split(":", 1)
             meta[k.strip()] = v.strip()
     return meta, m.group(2)
+
+
+def _leer_registro(ruta: Path) -> tuple[dict, str]:
+    return _interpretar_registro(ruta.read_text(encoding="utf-8"))
 
 
 def _escribir_registro(ruta: Path, meta: dict, cuerpo: str) -> None:

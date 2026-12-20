@@ -163,3 +163,13 @@ def _servir():
     s = panel_servidor.crear_servidor(0)
     threading.Thread(target=s.serve_forever, daemon=True).start()
     return s, s.server_address[1]
+
+
+def _proyecto_git(entorno, nombre: str, cuando: str | None = None, mensaje: str = "cambio") -> Path:
+    """A v2 memory registered as `nombre` with its own git repository (and one commit if `cuando` is given)."""
+    mem = _memoria_v2(entorno["base"] / ".ratifact" / nombre)
+    subprocess.run(["git", "-C", str(mem), "init", "-q"], check=True)
+    _agregar_proyecto(entorno, nombre, entorno["base"] / "no-existe", mem)
+    if cuando:
+        _commit(mem, cuando, mensaje)
+    return mem

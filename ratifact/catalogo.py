@@ -34,6 +34,7 @@ class Registro(NamedTuple):
     metric: str = "" # métrica del objetivo (OBJ-NNN)
     branch: str = "" # rama de la tarea (T-NNN)
     repo: str = ""   # repositorio de la tarea en proyectos de varios repos
+    objective: str = ""  # objetivo al que apunta la tarea (OBJ-NNN) tal como está escrito; sin normalizar
 
 
 def _archivos_de(mem: Path, prefijo: str) -> list[Path]:
@@ -51,7 +52,8 @@ def _registro_de_archivo(p: Path, prefijo: str) -> Registro:
     return Registro(id_, tipo, meta.get("title") or meta.get("topic", ""), meta.get("status", ""),
                     f"{MEM}/{carpeta}/{p.name}", meta.get("date", ""),
                     meta.get("kind", ""), meta.get("next", ""), meta.get("review", ""),
-                    meta.get("metric", ""), meta.get("branch", ""), meta.get("repo", ""))
+                    meta.get("metric", ""), meta.get("branch", ""), meta.get("repo", ""),
+                    meta.get("objective", ""))
 
 
 def _registros_de(mem: Path, prefijo: str) -> list[Registro]:

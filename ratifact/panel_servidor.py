@@ -1,10 +1,10 @@
 """HTTP server of `ratifact web`: listens only on 127.0.0.1, answers GET and HEAD only, rejects any Host other than
 127.0.0.1:<port> or localhost:<port> (against DNS rebinding) and sends no CORS headers. It only reads: each request
 builds its page again from disk. Routes: "/" (inbox), "/p/<project>" (project page), "/p/<project>/<id>" (record
-page), "/d/<project>" (documents list), "/d/<project>/<path>" (document page) and "/search?q=…" (cross-project
-search); anything else, or a segment that does not decode cleanly, is a 404 that never repeats what was asked. Each
-connection gets its own thread and a fixed time limit, so an idle connection never blocks the page and Ctrl+C never
-waits for it."""
+page), "/tasks[?project=<project>]" (open tasks), "/d/<project>" (documents list), "/d/<project>/<path>" (document
+page) and "/search?q=…" (cross-project search); anything else, or a segment that does not decode cleanly, is a 404
+that never repeats what was asked. Each connection gets its own thread and a fixed time limit, so an idle connection
+never blocks the page and Ctrl+C never waits for it."""
 from __future__ import annotations
 
 import errno
@@ -13,7 +13,8 @@ import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote
 
-from ratifact import panel_busqueda, panel_datos, panel_docs, panel_ficha, panel_html
+from ratifact import (panel_busqueda, panel_datos, panel_docs, panel_ficha, panel_html, panel_html_resumen,
+                      panel_resumen, panel_tareas, registros)
 
 DIRECCION = "127.0.0.1"     # fixed on purpose: there is no option to change it
 PUERTO_POR_DEFECTO = 8737
@@ -79,10 +80,24 @@ def _consulta_busqueda(path: str) -> tuple[str | None, str] | None:
     return "", ""
 
 
+def _consulta_tareas(path: str) -> tuple[str, bool] | None:
+    """(project filter, valid) for /tasks[?…], or None for any other path. The first `project` value counts; an empty
+    one means all projects; a value that does not decode as UTF-8 is not valid (404)."""
+    base, _, qs = path.split("#", 1)[0].partition("?")
+    if base != "/tasks":
+        return None
+    try:
+        pares = parse_qsl(qs, keep_blank_values=True, errors="strict")
+    except UnicodeDecodeError:
+        return "", False
+    return next((v for k, v in pares if k == "project"), ""), True
+
+
 def _pagina(ruta: tuple[str, ...]) -> str | None:
     """HTML of / and /p/ routes, read now from disk, or None if what it names does not exist."""
     if not ruta:
-        return panel_html.inicio(panel_datos.bandeja())
+        hoy = registros._ahora().date()
+        return panel_html.inicio(panel_datos.bandeja(hoy), panel_resumen.resumen(hoy))
     if len(ruta) == 1:
         f = panel_ficha.ficha(ruta[0])
         return panel_html.ficha(f) if f is not None else None
@@ -95,6 +110,10 @@ def _despachar(path: str) -> str | None:
     consulta = _consulta_busqueda(path)
     if consulta is not None:
         return panel_html.busqueda(panel_busqueda.buscar(*consulta))
+    tareas = _consulta_tareas(path)
+    if tareas is not None:
+        v = panel_tareas.vista(tareas[0]) if tareas[1] else None
+        return panel_html_resumen.tareas(v) if v is not None else None
     docs = _ruta_docs(path)
     if docs is not None:
         if len(docs) == 1:

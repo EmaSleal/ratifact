@@ -168,3 +168,33 @@ def test_registro_ilegible_no_impide_buscar_en_el_mismo_proyecto(con_problemas, 
     assert estado == 200
     assert 'href="/p/ilegible/ADR-001"' in cuerpo
     assert "<strong><a href=\"/p/ilegible\">ilegible</a></strong>: 1 unreadable file skipped" in cuerpo
+
+
+def test_registro_con_saltos_crlf_aparece_con_id_titulo_y_estado(dos_proyectos, puerto):
+    crlf = "---\r\nid: T-077\r\ntitle: Zanahoria con CRLF\r\nstatus: todo\r\n---\r\ncuerpo\r\n"
+    (dos_proyectos["m1"] / "tasks" / "T-077-crlf.md").write_bytes(crlf.encode("utf-8"))
+    cuerpo = _pedir(puerto, ruta="/search?q=zanahoria")[2]
+    assert ('<td class="id"><a href="/p/alfa/T-077">T-077</a></td><td>Zanahoria con CRLF</td><td>todo</td>'
+            in cuerpo)
+
+
+@pytest.mark.parametrize("consulta", ["%CC%81%CC%81", "%CC%81%20%CC%81", "%20%CC%81%CC%81%20"])
+def test_consulta_sin_caracteres_buscables_pide_texto_valido(dos_proyectos, puerto, monkeypatch, consulta):
+    def no_busca(*a, **k):
+        raise AssertionError("must not search")
+    monkeypatch.setattr(panel_busqueda, "_patron", no_busca)
+    estado, _, cuerpo = _pedir(puerto, ruta=f"/search?q={consulta}")
+    assert estado == 200 and "Enter valid text to search." in cuerpo and "No matches." not in cuerpo
+
+
+def test_la_busqueda_usa_el_interprete_de_registros_y_lee_cada_archivo_una_vez(dos_proyectos, puerto, monkeypatch):
+    from ratifact import registros
+    leidos = []
+    original = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda self: leidos.append(self.name) or original(self))
+    llamadas = []
+    interprete = registros._interpretar_registro
+    monkeypatch.setattr(registros, "_interpretar_registro", lambda t: llamadas.append(1) or interprete(t))
+    monkeypatch.setattr(registros, "_leer_registro", lambda r: (_ for _ in ()).throw(AssertionError(r)))
+    assert _pedir(puerto, ruta="/search?q=facturacion")[0] == 200
+    assert leidos.count("T-051-cierre.md") == 1 and len(llamadas) >= 5

@@ -71,9 +71,10 @@ def _form_busqueda(consulta: str = "") -> str:
 _VOLVER = "<p class=\"nav\">" + "<a href=\"/\">&larr; Inbox</a>"
 
 
-def _tabla(titulo: str, vacio: str, cabeceras: tuple[str, ...], filas: list[tuple[str, ...]]) -> str:
+def _tabla(titulo: str, vacio: str, cabeceras: tuple[str, ...], filas: list[tuple[str, ...]],
+           total: int | None = None) -> str:
     """A group with its total: a table whose cells are already HTML, or the text that says it is empty."""
-    partes = [f"<h2>{_e(titulo)} ({len(filas)})</h2>\n"]
+    partes = [f"<h2>{_e(titulo)} ({len(filas) if total is None else total})</h2>\n"]
     if not filas:
         return partes[0] + f"<p class=\"vacio\">{_e(vacio)}</p>\n"
     partes.append("<table>\n<tr>" + "".join(f"<th>{_e(c)}</th>" for c in cabeceras) + "</tr>\n")

@@ -7,6 +7,8 @@ from ratifact.panel_busqueda import Busqueda, Resultado
 from ratifact.panel_datos import Bandeja, Fila
 from ratifact.panel_docs import ListaDocs, PaginaDoc
 from ratifact.panel_ficha import Ficha, Pagina
+from ratifact.panel_html_resumen import secciones
+from ratifact.panel_resumen import Resumen
 from ratifact.panel_html_base import (CSP, _VOLVER, _e, _form_busqueda, _pagina, _tabla, enlace,  # noqa: F401
                                       url_documento, url_documentos, url_proyecto, url_registro)
 from ratifact.plurales import contar
@@ -31,14 +33,15 @@ def _grupo(titulo: str, columna_fecha: str, texto_vacio: str, filas: list[Fila])
     return "".join(partes)
 
 
-def inicio(b: Bandeja) -> str:
+def inicio(b: Bandeja, r: Resumen | None = None) -> str:
     """The inbox page: a configuration error, or the search form, warnings and three groups."""
     cabecera = "<h1>ratifact inbox</h1>\n"
     if b.error_config:
         return _pagina("ratifact inbox", cabecera + f"<p class=\"avisos\">{_e(b.error_config)}</p>\n")
     leidos = b.proyectos - len(b.avisos)
     partes = [cabecera, f"<p class=\"sub\">Read-only. {leidos} of {b.proyectos} projects read. "
-                        "Decisions are still accepted from your client.</p>\n", _form_busqueda()]
+                        "Decisions are still accepted from your client.</p>\n", _form_busqueda(),
+              "<p class=\"nav\">" + enlace("/tasks", "Open tasks") + "</p>\n"]
     if b.avisos:
         partes.append(f"<div class=\"avisos\">\n<h2>Projects not read ({len(b.avisos)})</h2>\n<ul>\n")
         partes.extend(f"<li><strong>{enlace(url_proyecto(a.proyecto), a.proyecto)}</strong>: {_e(a.motivo)}</li>\n"
@@ -46,6 +49,8 @@ def inicio(b: Bandeja) -> str:
         partes.append("</ul>\n</div>\n")
     for (titulo, columna, vacio), filas in zip(GRUPOS, (b.decisiones, b.tareas, b.pendientes)):
         partes.append(_grupo(titulo, columna, vacio, filas))
+    if r is not None:
+        partes.append(secciones(r))
     return _pagina("ratifact inbox", "".join(partes))
 
 
