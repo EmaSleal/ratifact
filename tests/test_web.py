@@ -4,9 +4,15 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
+import signal
 import socket
+import struct
+import subprocess
+import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -162,13 +168,14 @@ def puerto():
     s.server_close()
 
 
-def _pedir(puerto: int, metodo: str = "GET", ruta: str = "/", host: str | None = "", version: str = "HTTP/1.1"):
+def _pedir(puerto: int, metodo: str = "GET", ruta: str = "/", host: str | None = "", version: str = "HTTP/1.1",
+           timeout: float = 10):
     """Raw request (full control of Host) → (status, headers in lower case, body)."""
     lineas = [f"{metodo} {ruta} {version}"]
     if host is not None:
         lineas.append(f"Host: {host or f'127.0.0.1:{puerto}'}")
     lineas += ["Connection: close", "", ""]
-    with socket.create_connection(("127.0.0.1", puerto), timeout=10) as c:
+    with socket.create_connection(("127.0.0.1", puerto), timeout=timeout) as c:
         c.sendall("\r\n".join(lineas).encode())
         datos = b""
         while (trozo := c.recv(65536)):
@@ -406,3 +413,111 @@ def test_puerto_invalido(valor, capsys):
 @pytest.mark.parametrize("modulo", [panel_datos, panel_html, panel_servidor])
 def test_modulos_nuevos_no_superan_300_lineas(modulo):
     assert len(Path(modulo.__file__).read_text(encoding="utf-8").splitlines()) <= 300
+
+
+# ───────────────────────── idle connections, time limit, hang-ups, Ctrl+C ─────────────────────────
+
+def _inactivas(puerto: int, n: int) -> list[socket.socket]:
+    return [socket.create_connection(("127.0.0.1", puerto), timeout=5) for _ in range(n)]
+
+
+@pytest.mark.parametrize("n", [1, 4])
+def test_conexiones_inactivas_no_bloquean_la_pagina(sano, puerto, n):
+    abiertas = _inactivas(puerto, n)
+    try:
+        inicio = time.perf_counter()
+        estado, _, cuerpo = _pedir(puerto, timeout=1)
+        assert time.perf_counter() - inicio < 1
+        assert estado == 200 and "<h2>Proposed decisions (1)</h2>" in cuerpo
+    finally:
+        for s in abiertas:
+            s.close()
+
+
+@pytest.mark.parametrize("envio", [b"", b"GET / HTTP/1.1\r\nHost: 127.0.0.1"])
+def test_peticion_incompleta_se_cierra_tras_el_tiempo_limite(sano, envio, capfd):
+    s = panel_servidor.crear_servidor(0, tiempo_limite=0.3)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        c = socket.create_connection(("127.0.0.1", s.server_address[1]), timeout=3)
+        c.sendall(envio)
+        inicio = time.perf_counter()
+        assert c.recv(1024) == b""                       # closed by the server, no response
+        assert 0.2 < time.perf_counter() - inicio < 2
+        c.close()
+    finally:
+        s.shutdown()
+        s.server_close()
+    assert capfd.readouterr().err == ""
+
+
+def test_tiempo_limite_fijo_por_defecto():
+    s = panel_servidor.crear_servidor(0)
+    try:
+        assert panel_servidor.TIEMPO_LIMITE == 10.0 and s.RequestHandlerClass.timeout == 10.0
+    finally:
+        s.server_close()
+
+
+def test_cliente_que_corta_antes_de_la_respuesta_no_escribe_en_stderr(sano, puerto, monkeypatch, capfd):
+    real = panel_datos.bandeja
+    llego = threading.Event()
+
+    def lenta(*a, **k):
+        llego.set()
+        time.sleep(0.3)                                  # the client resets the connection meanwhile
+        return real(*a, **k)
+    monkeypatch.setattr(panel_datos, "bandeja", lenta)
+    c = socket.create_connection(("127.0.0.1", puerto), timeout=5)
+    c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))   # close → RST
+    c.sendall(f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{puerto}\r\n\r\n".encode())
+    assert llego.wait(3)
+    c.close()
+    time.sleep(0.6)
+    monkeypatch.setattr(panel_datos, "bandeja", real)
+    assert _pedir(puerto)[0] == 200                      # still serving
+    assert capfd.readouterr().err == ""
+
+
+@pytest.mark.parametrize("error,silencio", [(BrokenPipeError, True), (ConnectionResetError, True),
+                                            (ValueError, False)])
+def test_solo_los_cortes_del_cliente_se_silencian(error, silencio, capfd):
+    s = panel_servidor.crear_servidor(0)
+    try:
+        try:
+            raise error("prueba")
+        except error:
+            s.handle_error(None, ("127.0.0.1", 1))
+    finally:
+        s.server_close()
+    err = capfd.readouterr().err
+    assert (err == "") if silencio else (f"{error.__name__}: prueba" in err)
+
+
+def test_ctrl_c_con_conexiones_inactivas_termina_rapido(entorno):
+    """Real `ratifact web --port 0` process: SIGINT with idle connections open ends in < 2 s, code 0, no traceback."""
+    Path(entorno["env"]["RATIFACT_CONFIG"]).write_text("{}\n", encoding="utf-8")
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1]), "PYTHONUNBUFFERED": "1"}
+    p = subprocess.Popen([sys.executable, "-m", "ratifact", "web", "--port", "0"], env=env,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        primera = p.stdout.readline()
+        m = re.fullmatch(r"ratifact web: serving the read-only inbox at http://127\.0\.0\.1:(\d+)/ "
+                         r"\(Ctrl\+C to stop\)\n", primera)
+        assert m, primera
+        abiertas = _inactivas(int(m.group(1)), 3)
+        abiertas[0].sendall(b"GET / HTTP/1.1\r\n")      # one with an incomplete request
+        time.sleep(0.2)
+        inicio = time.perf_counter()
+        p.send_signal(signal.SIGINT)
+        salida, err = p.communicate(timeout=2)
+        assert time.perf_counter() - inicio < 2
+        assert p.returncode == 0
+        assert salida == "\nratifact web: stopped.\n"
+        assert err == ""
+        for s in abiertas:
+            s.close()
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait()

@@ -1,21 +1,25 @@
 """HTTP server of `ratifact web`: listens only on 127.0.0.1, answers GET and HEAD only, rejects any Host other than
 127.0.0.1:<port> or localhost:<port> (against DNS rebinding) and sends no CORS headers. It only reads: each request
-builds the inbox again from disk."""
+builds the inbox again from disk. Each connection gets its own thread and a fixed time limit, so an idle connection
+(a browser's speculative one) never blocks the page and Ctrl+C never waits for it."""
 from __future__ import annotations
 
 import errno
 import sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 from ratifact import panel_datos, panel_html
 
 DIRECCION = "127.0.0.1"     # fixed on purpose: there is no option to change it
 PUERTO_POR_DEFECTO = 8737
+TIEMPO_LIMITE = 10.0        # seconds a connection may stay without sending a complete request
+_CORTES_DEL_CLIENTE = (BrokenPipeError, ConnectionResetError)
 
 
 class Manejador(BaseHTTPRequestHandler):
     server_version = "ratifact"
     sys_version = ""
+    timeout = TIEMPO_LIMITE     # socket timeout: an incomplete request is dropped and the connection closed
 
     def log_message(self, formato, *args):     # quiet: no request log on stderr or anywhere else
         pass
@@ -63,8 +67,21 @@ class Manejador(BaseHTTPRequestHandler):
     do_GET = do_HEAD = do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = _atender
 
 
-def crear_servidor(puerto: int) -> HTTPServer:
-    return HTTPServer((DIRECCION, puerto), Manejador)
+class Servidor(ThreadingHTTPServer):
+    daemon_threads = True       # idle connections never keep the process alive
+    block_on_close = False      # server_close (Ctrl+C) does not wait for them either
+
+    def handle_error(self, request, client_address):
+        """A client that hangs up before the response is normal: nothing on stderr. Any other error keeps the
+        standard report on stderr (never in a response)."""
+        if isinstance(sys.exc_info()[1], _CORTES_DEL_CLIENTE):
+            return
+        super().handle_error(request, client_address)
+
+
+def crear_servidor(puerto: int, tiempo_limite: float = TIEMPO_LIMITE) -> HTTPServer:
+    manejador = type("Manejador", (Manejador,), {"timeout": tiempo_limite})
+    return Servidor((DIRECCION, puerto), manejador)
 
 
 def main(puerto: int = PUERTO_POR_DEFECTO) -> int:
