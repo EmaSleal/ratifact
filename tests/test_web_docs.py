@@ -2,6 +2,7 @@
 including multi-repo `<repo>/docs/`, strict `.md`/`.txt` + exclusion rules, non-UTF-8 handling and missing code."""
 from __future__ import annotations
 
+import errno
 import os
 from pathlib import Path
 
@@ -143,11 +144,16 @@ def test_documento_completo_sin_recortes_y_con_caracteres_reales(con_docs, puert
 
 def test_documento_no_utf8_informa_motivo_y_nombre_no_utf8_no_rompe(con_docs, puerto):
     (con_docs["repo"] / "docs" / "binario.md").write_bytes(b"hola \xff\xfe fin")
-    malo = con_docs["repo"] / "docs" / os.fsdecode(b"malo-\xff.md")
-    malo.write_text("texto valido\n", encoding="utf-8")
     estado, _, cuerpo = _pedir(puerto, ruta="/d/sano/docs/binario.md")
     assert estado == 200
     assert '<p class="avisos">This document is not valid UTF-8; it cannot be shown.</p>' in cuerpo
+    malo = con_docs["repo"] / "docs" / os.fsdecode(b"malo-\xff.md")
+    try:
+        malo.write_text("texto valido\n", encoding="utf-8")
+    except OSError as e:     # APFS (macOS) only accepts UTF-8 names: such a file cannot exist there
+        if e.errno != errno.EILSEQ:
+            raise
+        pytest.skip("this filesystem rejects file names that are not valid UTF-8")
     for ruta in ("/d/sano", "/p/sano", "/search?q=guia"):
         estado, _, html = _pedir(puerto, ruta=ruta)
         assert estado == 200 and "Traceback" not in html and "Internal error" not in html
