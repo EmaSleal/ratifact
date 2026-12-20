@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from ratifact import cli, panel_busqueda, panel_datos, panel_docs, panel_ficha, panel_html, panel_servidor, recorrido
+from ratifact import (cli, panel_busqueda, panel_datos, panel_docs, panel_ficha, panel_html, panel_html_base,
+                      panel_html_resumen, panel_resumen, panel_servidor, panel_tareas, recorrido)
 from ratifact.panel_datos import Fila
 from web_comun import (AVISOS_ESPERADOS, CSP, _agregar_proyecto, _commit, _foto, _inactivas, _memoria_v2,  # noqa: F401
                        _pedir, _registro, con_problemas, hoy, puerto, sano)
@@ -79,8 +80,10 @@ def test_pagina_muestra_grupos_totales_y_filas(sano, puerto):
     assert "<th>Review</th>" in cuerpo
     assert ('<tr><td><a href="/p/sano">sano</a></td><td class="id"><a href="/p/sano/P-001">P-001</a></td>'
             '<td>Espera vencida</td><td class="fecha">2026-12-18</td></tr>') in cuerpo
+    grupos = cuerpo.split("<h2>Next actions")[0]          # the three inbox groups, before the new sections
     for oculto in ("ADR-002", "T-002", "P-002", "P-003", "P-004"):
-        assert oculto not in cuerpo
+        assert oculto not in grupos
+    assert "P-003" in cuerpo.split("<h2>Next actions")[1]
     assert "Projects not read" not in cuerpo
 
 
@@ -205,8 +208,9 @@ def test_texto_de_registros_y_config_se_escapa(sano, entorno, puerto):
     assert "<script" not in cuerpo and "<b>" not in cuerpo
 
 
-def test_pagina_sin_javascript_ni_recursos_de_red(sano, puerto):
-    cuerpo = _pedir(puerto)[2]
+@pytest.mark.parametrize("ruta", ["/", "/tasks", "/tasks?project=sano"])
+def test_pagina_sin_javascript_ni_recursos_de_red(sano, puerto, ruta):
+    cuerpo = _pedir(puerto, ruta=ruta)[2]
     assert not re.search(r"<script|<link|<img|<iframe|\bsrc=|\bhref=(?!\"/(?!/))|https?://|@import|url\(|\bon\w+=",
                          cuerpo)
 
@@ -236,11 +240,15 @@ def test_ninguna_ruta_escribe_nada(con_problemas, entorno, monkeypatch):
                  "/p/ilegible/ADR-002", "/p/viejo", "/p/viejo/T-001", "/p/falta", "/p/futuro/ADR-001", "/p/nadie",
                  "/p/sano/T-999", "/p/sano/%2e%2e%2fschema.json"]
         nuevas = [_pedir(p, m, ruta=r)[0] for r in rutas for m in ("GET", "HEAD", "POST")]
+        tareas = [_pedir(p, m, ruta=r)[0] for r in ("/tasks", "/tasks?project=sano", "/tasks?project=",
+                                                    "/tasks?project=viejo", "/tasks?project=nadie")
+                  for m in ("GET", "HEAD", "POST")]
     finally:
         s.shutdown()
         s.server_close()
     assert estados == [200, 200, 405, 405, 405, 405, 405, 404, 403, 403]
     assert nuevas == [200, 200, 405] * 10 + [404, 404, 405] * 3
+    assert tareas == [200, 200, 405] * 4 + [404, 404, 405]
     assert _foto(entorno["tmp"]) == antes
 
 
@@ -293,7 +301,8 @@ def test_puerto_invalido(valor, capsys):
 # ───────────────────────── structure ─────────────────────────
 
 @pytest.mark.parametrize("modulo", [panel_datos, panel_ficha, panel_docs, panel_busqueda, panel_html,
-                                    panel_servidor, recorrido])
+                                    panel_servidor, recorrido, panel_html_base, panel_html_resumen, panel_resumen,
+                                    panel_tareas])
 def test_modulos_nuevos_no_superan_300_lineas(modulo):
     assert len(Path(modulo.__file__).read_text(encoding="utf-8").splitlines()) <= 300
 
@@ -301,7 +310,8 @@ def test_modulos_nuevos_no_superan_300_lineas(modulo):
 @pytest.mark.parametrize("archivo,tope", [("test_web.py", 499), ("web_comun.py", 300), ("test_web_ficha.py", 300),
                                           ("test_web_espera.py", 300), ("test_web_seguridad.py", 300),
                                           ("test_web_docs.py", 300), ("test_web_busqueda.py", 300),
-                                          ("test_web_docs_seguridad.py", 300)])
+                                          ("test_web_docs_seguridad.py", 300),
+                                          ("test_web_resumen.py", 300), ("test_web_tareas.py", 300)])
 def test_archivos_de_prueba_del_panel_acotados(archivo, tope):
     assert len((Path(__file__).parent / archivo).read_text(encoding="utf-8").splitlines()) <= tope
 
@@ -321,14 +331,16 @@ def test_panel_no_importa_herramientas():
 
 # ───────────────────────── idle connections, time limit, hang-ups, Ctrl+C ─────────────────────────
 
+@pytest.mark.parametrize("ruta,marca", [("/", "<h2>Proposed decisions (1)</h2>"), ("/tasks", "<h2>todo (0)</h2>"),
+                                        ("/tasks?project=sano", "<h2>in_review (1)</h2>")])
 @pytest.mark.parametrize("n", [1, 4])
-def test_conexiones_inactivas_no_bloquean_la_pagina(sano, puerto, n):
+def test_conexiones_inactivas_no_bloquean_la_pagina(sano, puerto, n, ruta, marca):
     abiertas = _inactivas(puerto, n)
     try:
         inicio = time.perf_counter()
-        estado, _, cuerpo = _pedir(puerto, timeout=1)
+        estado, _, cuerpo = _pedir(puerto, ruta=ruta, timeout=1)
         assert time.perf_counter() - inicio < 1
-        assert estado == 200 and "<h2>Proposed decisions (1)</h2>" in cuerpo
+        assert estado == 200 and marca in cuerpo
     finally:
         for s in abiertas:
             s.close()

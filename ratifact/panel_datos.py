@@ -120,45 +120,71 @@ def _leer_proyecto(nombre: str, prefijos: tuple[str, ...]) -> tuple[Path | None,
     return mem, filas, ""
 
 
-def _en_revision_desde(mem: Path, tareas: list[catalogo.Registro], hoy: _dt.date) -> dict[str, str]:
-    """For each task: "<date> · <n> days" since the start of its current `in_review` stretch in the memory's git
-    history (consecutive revisions that keep in_review count from the first one), or SIN_DATO."""
+def desde_estado(mem: Path, tareas: list[catalogo.Registro]) -> dict[str, _dt.date | None]:
+    """For each task: the day its current status stretch started in the memory's git history (consecutive
+    revisions that keep the status count from the first one), or None when the history cannot tell (no git,
+    unreadable history, or its last status differs from the one in the file)."""
     try:
         historia = informe_flujo._historial_git(mem)
         if historia is None:
-            return {r.id: SIN_DATO for r in tareas}
+            return {r.id: None for r in tareas}
         revisiones = {r.id: historia.get(r.ruta.split("/", 1)[1], []) for r in tareas}
         blobs = informe_flujo._leer_blobs(mem, {sha for revs in revisiones.values() for _, sha in revs})
     except Exception:       # an unreadable history is "no data", never an error on the page
-        return {r.id: SIN_DATO for r in tareas}
-    salida = {}
-    for id_, revs in revisiones.items():
-        estados = informe_flujo._linea_estados(revs, blobs)
-        if not estados or estados[-1][1] != "in_review":
-            salida[id_] = SIN_DATO
-            continue
-        dia = estados[-1][0].astimezone().date()
-        salida[id_] = f"{dia.isoformat()} · {contar(max((hoy - dia).days, 0), 'day')}"
+        return {r.id: None for r in tareas}
+    salida: dict[str, _dt.date | None] = {}
+    for r in tareas:
+        estados = informe_flujo._linea_estados(revisiones[r.id], blobs)
+        salida[r.id] = estados[-1][0].astimezone().date() if estados and estados[-1][1] == r.estado else None
     return salida
 
 
-def bandeja(hoy: _dt.date | None = None) -> Bandeja:
-    """Inbox across every project of projects.json, read now from disk."""
+def texto_desde(dia: _dt.date | None, hoy: _dt.date) -> str:
+    """"<date> · <n> days" for a start day, or SIN_DATO."""
+    return SIN_DATO if dia is None else f"{dia.isoformat()} · {contar(max((hoy - dia).days, 0), 'day')}"
+
+
+PREFIJOS = ("ADR", "OBJ", "T", "P")     # every record kind the home page and /tasks use, read once per request
+
+
+class Lectura(NamedTuple):
+    """One read of every registered project: what the inbox, the home summary and /tasks are built from."""
+    datos: dict[str, tuple[Path, dict]]     # readable projects: name -> (memory, {prefix: entries})
+    avisos: list[Aviso]                     # projects that could not be read, with the reason
+    total: int = 0                          # registered projects
+    error_config: str = ""
+
+
+def leer_todo() -> Lectura:
+    """Read the records of every project once. A record that cannot be read of any kind makes the whole project
+    "not read", so no section can show it as up to date."""
     proyectos = _proyectos_config()
     if isinstance(proyectos, str):
-        return _vacia(proyectos)
-    hoy = hoy or registros._ahora().date()
-    salida = Bandeja([], [], [], [], "", len(proyectos))
+        return Lectura({}, [], 0, proyectos)
+    datos: dict[str, tuple[Path, dict]] = {}
+    avisos: list[Aviso] = []
     for nombre in sorted(proyectos):
-        mem, filas, motivo = _leer_proyecto(nombre, ("ADR", "T", "P"))
+        mem, filas, motivo = _leer_proyecto(nombre, PREFIJOS)
         if mem is None:
-            salida.avisos.append(Aviso(nombre, motivo))
-            continue
+            avisos.append(Aviso(nombre, motivo))
+        else:
+            datos[nombre] = (mem, filas)
+    return Lectura(datos, avisos, len(proyectos))
+
+
+def bandeja(hoy: _dt.date | None = None, lectura: Lectura | None = None) -> Bandeja:
+    """Inbox across every project of projects.json, read now from disk (or from `lectura`, already read)."""
+    lectura = lectura or leer_todo()
+    if lectura.error_config:
+        return _vacia(lectura.error_config)
+    hoy = hoy or registros._ahora().date()
+    salida = Bandeja([], [], [], list(lectura.avisos), "", lectura.total)
+    for nombre, (mem, filas) in lectura.datos.items():
         salida.decisiones.extend(Fila(nombre, r.id, r.titulo, r.fecha) for r in filas["ADR"]
                                  if r.estado == "proposed")
         en_revision = [r for r in filas["T"] if r.estado == "in_review"]
-        desde = _en_revision_desde(mem, en_revision, hoy) if en_revision else {}
-        salida.tareas.extend(Fila(nombre, r.id, r.titulo, desde[r.id]) for r in en_revision)
+        desde = desde_estado(mem, en_revision) if en_revision else {}
+        salida.tareas.extend(Fila(nombre, r.id, r.titulo, texto_desde(desde[r.id], hoy)) for r in en_revision)
         salida.pendientes.extend(Fila(nombre, r.id, r.titulo, r.review) for r in filas["P"]
                                  if r.estado == "open" and r.kind == "waiting"
                                  and catalogo._revision_vencida(r.review, hoy))

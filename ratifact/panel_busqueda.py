@@ -19,7 +19,6 @@ TOPE_POR_PROYECTO = 20
 TOPE_FRAGMENTO = 200
 
 _ID_CONSULTA = re.compile(r"(?:ADR|OBJ|P|T)-\d+", re.IGNORECASE)
-_FRONTMATTER = re.compile(r"^---\n(.*?)\n---\n?", re.S)
 
 
 def _tabla_equivalencias() -> dict[str, str]:
@@ -122,13 +121,7 @@ def _leer_acotado(archivo: Path) -> tuple[str | None, str]:
 
 def _meta_registro(texto: str, archivo: Path, prefijo: str) -> tuple[str, str, str]:
     """(normalized id, title, status) from a record's text already in memory."""
-    meta: dict[str, str] = {}
-    m = _FRONTMATTER.match(texto)
-    if m:
-        for linea in m.group(1).splitlines():
-            if ":" in linea:
-                k, v = linea.split(":", 1)
-                meta[k.strip()] = v.strip()
+    meta, _ = registros._interpretar_registro(texto)
     id_crudo = meta.get("id") or re.match(rf"{prefijo}-\d+", archivo.name).group(0)
     return registros._normalizar_id(id_crudo), meta.get("title") or meta.get("topic", ""), meta.get("status", "")
 
@@ -224,6 +217,8 @@ def buscar(consulta_cruda: str | None, error_consulta: str = "") -> Busqueda:
         return Busqueda(consulta, error="Enter at least 2 characters to search.")
     if len(consulta) > MAX_CONSULTA:
         return Busqueda(consulta[:MAX_CONSULTA], error="Query is too long (maximum 200 characters).")
+    if not "".join(c for c in unicodedata.normalize("NFD", consulta) if not unicodedata.combining(c)).strip():
+        return Busqueda(consulta, error="Enter valid text to search.")
     proyectos = _proyectos_config()
     if isinstance(proyectos, str):
         return Busqueda(consulta, error_config=proyectos, buscado=True)

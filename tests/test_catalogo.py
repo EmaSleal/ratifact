@@ -48,7 +48,7 @@ def test_catalogo_lee_el_frontmatter_en_cada_llamada_sin_escribir(srv, memoria):
     assert _archivos(memoria) == antes                                   # nada escrito en disco
     por_id = {r.id: r for r in filas}
     assert por_id["T-024"] == ("T-024", "task", "Navegación por id", "todo",
-                               ".project/tasks/T-024-navegación-por-id.md", "", "", "", "", "", "", "")   # sin `date`, GTD, métrica, rama ni repo
+                               ".project/tasks/T-024-navegación-por-id.md", "", "", "", "", "", "", "", "")   # sin `date`, GTD, métrica, rama, repo ni objective
     assert por_id["P-008"].titulo == "Tema 8" and por_id["P-008"].tipo == "pending"
     assert por_id["ADR-020"].ruta == f".project/decisions/{ADR_020}" and por_id["ADR-020"].estado == "accepted"
     assert [r.id for r in filas if r.tipo == "task"] == ["T-001", "T-010", "T-024", "T-1000"]
@@ -218,3 +218,23 @@ def test_un_solo_repo_ignora_repositorio(srv, proyecto):
     assert salida.startswith("T-001 created") and "(single-repo project: `repo` was ignored)" in salida
     tarea = next((proyecto["mem"] / "tasks").glob("T-001*.md")).read_text()
     assert "repo:" not in tarea.split("---")[1]
+
+
+def test_registro_lee_el_campo_objective_sin_normalizar(memoria):
+    _registro(memoria / "tasks", "T-030-con-objetivo.md",
+              {"id": "T-030", "title": "Con objetivo", "status": "todo", "objective": "obj-1"}, "x")
+    por_id = {r.id: r for r in catalogo._catalogo("demo")}
+    assert por_id["T-030"].objective == "obj-1" and por_id["T-024"].objective == ""
+
+
+def test_interpretar_registro_y_leer_registro_dan_lo_mismo(tmp_path):
+    from ratifact import registros
+    for nombre, texto in (("lf.md", "---\nid: T-001\ntitle: A: b\n---\ncuerpo\nlinea\n"),
+                          ("crlf.md", "---\r\nid: T-001\r\ntitle: A: b\r\n---\r\ncuerpo\r\nlinea\r\n"),
+                          ("sin.md", "solo texto\n")):
+        ruta = tmp_path / nombre
+        ruta.write_bytes(texto.encode("utf-8"))
+        assert registros._leer_registro(ruta) == registros._interpretar_registro(texto)
+    assert registros._interpretar_registro("---\r\nid: T-001\r\ntitle: A: b\r\n---\r\ncuerpo\r\n") == (
+        {"id": "T-001", "title": "A: b"}, "cuerpo\n")
+    assert registros._interpretar_registro("solo texto\n") == ({}, "solo texto\n")
