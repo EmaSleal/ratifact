@@ -20,12 +20,12 @@ body > h1, body > p { margin: 1rem 1.5rem; }
 main { min-width: 0; padding: .5rem 1.5rem 2rem; max-width: 84rem; }
 nav.barra { background: var(--barra); border-right: 1px solid var(--linea); padding: 1rem .75rem; min-width: 0; }
 nav.barra ul { list-style: none; margin: 0; padding: 0; }
-nav.barra a { display: flex; justify-content: space-between; gap: .5rem; padding: .3rem .5rem; border-radius: .3rem;
-              text-decoration: none; }
+nav.barra li { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+nav.barra a { flex: 1 1 auto; min-width: 0; padding: .3rem .5rem; border-radius: .3rem; text-decoration: none; }
 nav.barra a:hover { text-decoration: underline; }
 nav.barra a[aria-current] { background: var(--rosa); font-weight: 600; }
-.cuenta { color: var(--sec); font-size: .9375rem; padding: .3rem .5rem; }
-.noleido { color: var(--rojo); font-size: .9375rem; padding: .3rem .5rem; }
+.cuenta { flex: none; color: var(--sec); font-size: .9375rem; padding: .3rem .5rem; }
+.noleido { flex: none; color: var(--rojo); font-size: .9375rem; padding: .3rem .5rem; }
 .oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 h1 { font-size: 1.75rem; line-height: 1.25; margin: 1rem 0 .25rem; }
 h2 { font-size: 1.25rem; margin: 0 0 .5rem; border-bottom: 1px solid var(--linea); padding-bottom: .25rem; }
@@ -35,7 +35,8 @@ p.sub { color: var(--sec); margin-top: 0; }
 a { color: var(--letra); text-underline-offset: .15em; }
 a:focus-visible, input:focus-visible, button:focus-visible { outline: 3px solid var(--letra); outline-offset: 2px; }
 table { border-collapse: collapse; width: 100%; font-size: 1rem; }
-th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--linea); vertical-align: top; }
+th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--linea); vertical-align: top;
+         min-width: 10ch; }
 th { color: var(--sec); font-weight: 600; font-size: .9375rem; }
 td.id, td.fecha { white-space: nowrap; font-variant-numeric: tabular-nums; }
 p.avisos, div.avisos { background: var(--tarjeta); border: 1px solid var(--sec); padding: .5rem 1rem; }
@@ -61,9 +62,10 @@ button { background: var(--barra); cursor: pointer; }
 .vencido { color: var(--rojo); font-weight: 600; }
 .tarjeta table, .tarjeta tbody { display: block; }
 .tarjeta tr { display: flex; flex-wrap: wrap; gap: 0 .9rem; padding: .45rem 0; border-bottom: 1px solid var(--linea); }
-.tarjeta tr:first-child { display: block; height: 0; padding: 0; border: 0; overflow: hidden; }
-.tarjeta th { position: absolute; }
-.tarjeta td { display: block; padding: 0; border: 0; color: var(--sec); font-size: .9375rem; }
+.tarjeta tr:first-child { display: block; position: relative; height: 0; padding: 0; border: 0; overflow: hidden; }
+.tarjeta th { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+              padding: 0; border: 0; min-width: 0; }
+.tarjeta td { display: block; padding: 0; border: 0; min-width: 0; color: var(--sec); font-size: .9375rem; }
 .tarjeta td:nth-child(3) { order: -1; flex: 1 0 100%; color: var(--letra); font-size: 1.0625rem; }
 .tarjeta td:empty { display: none; }
 @media (max-width: 899px) {
@@ -75,7 +77,9 @@ button { background: var(--barra); cursor: pointer; }
   main table, main tbody, main tr, main td { display: block; }
   main tr { padding: .45rem 0; border-bottom: 1px solid var(--linea); }
   main td { padding: .1rem 0; border: 0; }
-  main tr:first-child { height: 0; padding: 0; border: 0; overflow: hidden; }
-  main th { position: absolute; }
+  main td { min-width: 0; }
+  main tr:first-child { position: relative; height: 0; padding: 0; border: 0; overflow: hidden; }
+  main th { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+            padding: 0; border: 0; min-width: 0; }
 }
 """

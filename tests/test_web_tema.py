@@ -88,3 +88,34 @@ def test_foco_visible_columna_unica_en_pantalla_angosta_y_sin_desplazamiento():
     assert "grid-template-columns: minmax(0, 1fr)" in angosto and ".totales, .rejilla" in angosto
     assert "overflow-wrap: anywhere" in ESTILO.split("body {")[1].split("}")[0]
     assert "overflow-x" not in ESTILO and "width=device-width" not in ESTILO
+
+
+def _regla(selector: str) -> str:
+    return next(cuerpo for sel, cuerpo in _reglas() if sel == selector)
+
+
+def test_el_numero_de_la_barra_queda_en_la_misma_fila_que_su_nombre():
+    assert "display: flex" in _regla("nav.barra li") and "justify-content: space-between" in _regla("nav.barra li")
+    assert "display: flex" not in _regla("nav.barra a") and "justify-content" not in _regla("nav.barra a")
+
+
+def test_encabezados_ocultos_de_las_tarjetas_no_ocupan_ni_tapan_nada():
+    assert "position: relative" in _regla(".tarjeta tr:first-child") and "overflow: hidden" in _regla(".tarjeta tr:first-child")
+    th = _regla(".tarjeta th")
+    assert "clip-path: inset(50%)" in th and "width: 1px" in th and "height: 1px" in th
+    angosto = ESTILO.split("@media (max-width: 899px)")[1]
+    assert "position: relative; height: 0" in angosto and "clip-path: inset(50%)" in angosto
+
+
+def test_columnas_cortas_no_se_encogen_por_un_titulo_largo():
+    assert "min-width: 10ch" in _regla("th, td") and "white-space: nowrap" in _regla("td.id, td.fecha")
+
+
+def test_los_pares_de_colores_de_cada_regla_estan_en_la_tabla_de_contraste():
+    """A rule that sets a text colour and a background, or a background alone (text then inherits --letra), must use
+    a pair the contrast table covers, so adding a new combination without checking it fails here."""
+    for sel, cuerpo in _reglas():
+        fondo = re.search(r"background(?:-color)?: var\(--([a-z]+)\)", cuerpo)
+        texto = re.search(r"(?<![-\w])color: var\(--([a-z]+)\)", cuerpo)
+        if fondo:
+            assert fondo.group(1) in USOS[texto.group(1) if texto else "letra"], (sel, cuerpo)
