@@ -1,7 +1,8 @@
 """Data of the `ratifact web` inbox: what waits for the user in every registered project (proposed decisions, tasks
 in review and waiting items whose review date has passed). Read-only and computed on every call (no cache, no
 index): it never migrates a memory, takes the write lock or writes telemetry. A project that cannot be read is
-reported with its reason instead of looking empty."""
+reported with its reason instead of looking empty. For a task in review it shows since when it waits, from the
+memory's git history (read-only); without a usable history it says "no data"."""
 from __future__ import annotations
 
 import datetime as _dt
@@ -9,7 +10,10 @@ import json
 from pathlib import Path
 from typing import NamedTuple
 
-from ratifact import catalogo, config, esquema, registros
+from ratifact import catalogo, config, esquema, informe_flujo, registros
+from ratifact.plurales import contar
+
+SIN_DATO = "no data"
 
 
 class Fila(NamedTuple):
@@ -86,6 +90,58 @@ def _problema_memoria(nombre: str) -> tuple[Path | None, str]:
     return mem, ""
 
 
+def _dentro(mem: Path, ruta: Path) -> bool:
+    """True if `ruta`, with every link resolved, stays inside the memory folder."""
+    try:
+        return ruta.resolve().is_relative_to(mem.resolve())
+    except (OSError, RuntimeError):
+        return False
+
+
+def _archivo(mem: Path, r: catalogo.Registro) -> Path:
+    """File of a catalog entry inside the memory (its `ruta` is relative to the project: ".project/<folder>/…")."""
+    return mem / r.ruta.split("/", 1)[1]
+
+
+def _leer_proyecto(nombre: str, prefijos: tuple[str, ...]) -> tuple[Path | None, dict, str]:
+    """(memory, catalog entries per prefix, "") of a readable project, or (None, {}, reason) with the same reason
+    the inbox shows. Entries whose file is a link pointing outside the memory are left out."""
+    mem, motivo = _problema_memoria(nombre)
+    if mem is None:
+        return None, {}, motivo
+    try:
+        filas = {p: [r for r in catalogo._registros_de(mem, p) if _dentro(mem, _archivo(mem, r))] for p in prefijos}
+    except UnicodeDecodeError:
+        archivo = _archivo_ilegible(mem)
+        return None, {}, ("a record is not valid UTF-8" + (f" ({archivo})" if archivo else "")
+                          + "; its records are not shown")
+    except OSError as e:
+        return None, {}, f"the memory could not be read ({type(e).__name__}); its records are not shown"
+    return mem, filas, ""
+
+
+def _en_revision_desde(mem: Path, tareas: list[catalogo.Registro], hoy: _dt.date) -> dict[str, str]:
+    """For each task: "<date> · <n> days" since the start of its current `in_review` stretch in the memory's git
+    history (consecutive revisions that keep in_review count from the first one), or SIN_DATO."""
+    try:
+        historia = informe_flujo._historial_git(mem)
+        if historia is None:
+            return {r.id: SIN_DATO for r in tareas}
+        revisiones = {r.id: historia.get(r.ruta.split("/", 1)[1], []) for r in tareas}
+        blobs = informe_flujo._leer_blobs(mem, {sha for revs in revisiones.values() for _, sha in revs})
+    except Exception:       # an unreadable history is "no data", never an error on the page
+        return {r.id: SIN_DATO for r in tareas}
+    salida = {}
+    for id_, revs in revisiones.items():
+        estados = informe_flujo._linea_estados(revs, blobs)
+        if not estados or estados[-1][1] != "in_review":
+            salida[id_] = SIN_DATO
+            continue
+        dia = estados[-1][0].astimezone().date()
+        salida[id_] = f"{dia.isoformat()} · {contar(max((hoy - dia).days, 0), 'day')}"
+    return salida
+
+
 def bandeja(hoy: _dt.date | None = None) -> Bandeja:
     """Inbox across every project of projects.json, read now from disk."""
     proyectos = _proyectos_config()
@@ -94,24 +150,15 @@ def bandeja(hoy: _dt.date | None = None) -> Bandeja:
     hoy = hoy or registros._ahora().date()
     salida = Bandeja([], [], [], [], "", len(proyectos))
     for nombre in sorted(proyectos):
-        mem, motivo = _problema_memoria(nombre)
+        mem, filas, motivo = _leer_proyecto(nombre, ("ADR", "T", "P"))
         if mem is None:
             salida.avisos.append(Aviso(nombre, motivo))
             continue
-        try:
-            filas = {p: catalogo._registros_de(mem, p) for p in ("ADR", "T", "P")}
-        except UnicodeDecodeError:
-            archivo = _archivo_ilegible(mem)
-            salida.avisos.append(Aviso(nombre, "a record is not valid UTF-8"
-                                       + (f" ({archivo})" if archivo else "") + "; its records are not shown"))
-            continue
-        except OSError as e:
-            salida.avisos.append(Aviso(nombre, f"the memory could not be read ({type(e).__name__}); "
-                                               "its records are not shown"))
-            continue
         salida.decisiones.extend(Fila(nombre, r.id, r.titulo, r.fecha) for r in filas["ADR"]
                                  if r.estado == "proposed")
-        salida.tareas.extend(Fila(nombre, r.id, r.titulo, r.fecha) for r in filas["T"] if r.estado == "in_review")
+        en_revision = [r for r in filas["T"] if r.estado == "in_review"]
+        desde = _en_revision_desde(mem, en_revision, hoy) if en_revision else {}
+        salida.tareas.extend(Fila(nombre, r.id, r.titulo, desde[r.id]) for r in en_revision)
         salida.pendientes.extend(Fila(nombre, r.id, r.titulo, r.review) for r in filas["P"]
                                  if r.estado == "open" and r.kind == "waiting"
                                  and catalogo._revision_vencida(r.review, hoy))
