@@ -77,7 +77,7 @@ def test_skipped_backup_verify_en_client_default_y_en_claude_code(srv, proyecto)
     with cliente("codex-mcp-client", "0.169.0"):
         _en_curso(srv, "T-001")
     sin_aviso = srv.update_task(
-        project="demo", id="T-001", status="in_review",
+        project="demo", id="T-001", status="in_review", commit="main",
         result="Hecho.\nWorkers: explore/codex×1, write/codex×1, verify/codex×1, skipped: backup-verify — note: client uses a single model\nStructure: none",
     )
     assert "T-001 → in_review" in sin_aviso and "⚠" not in sin_aviso, sin_aviso

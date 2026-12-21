@@ -7,7 +7,7 @@ import re
 from ratifact import build as _build
 from ratifact import delegacion as _delegacion
 from ratifact import estructura as _estructura
-from ratifact import linea_base as _linea_base
+from ratifact import linea_base as _linea_base, rama_base as _rama_base
 from ratifact import workers as _workers
 from ratifact import registros as _registros  # _ahora se busca en su módulo: las pruebas la reemplazan ahí
 from ratifact.app import _ejecutar, herramienta
@@ -230,8 +230,10 @@ def update_task(project: str, id: str, status: str, result: str = "", commit: st
                         pass
             linea_base, aviso_base = ("", "")
             if nuevo == "in_review" and not correccion:
-                linea_base, aviso_base = _linea_base.comparar_baseline(
-                    proyecto, meta.get("repo", ""), commit.strip(), meta.get("branch", ""))
+                args = (proyecto, meta.get("repo", ""), commit.strip(), meta.get("branch", ""))
+                l1, a1 = _linea_base.comparar_baseline(*args)
+                l2, a2 = _rama_base.comprobar_rama_base(*args)
+                linea_base, aviso_base = "\n".join(p for p in (l1, l2) if p), "\n".join(p for p in (a1, a2) if p)
             if correccion:
                 cuerpo = correccion[0]
             elif resultado or linea_base:

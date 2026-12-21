@@ -61,7 +61,7 @@ def test_bloques_suggested_y_off_sin_cambios(srv, proyecto):
 
 def _a_revision(srv, resultado):
     _en_curso(srv)
-    salida = srv.update_task(project="demo", id="T-001", status="in_review", result=resultado)
+    salida = srv.update_task(project="demo", id="T-001", status="in_review", result=resultado, commit="main")
     assert "T-001 → in_review" in salida
     return salida
 

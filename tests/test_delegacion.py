@@ -229,7 +229,8 @@ def test_in_review_required_sin_workers_valida_avisa(srv, proyecto, resultado, f
 @pytest.mark.parametrize("resultado", [WORKERS_OK, "Workers: none — reason: una línea"])
 def test_in_review_required_con_workers_valida_no_avisa(srv, proyecto, resultado):
     _en_curso(srv)
-    salida = srv.update_task(project="demo", id="T-001", status="in_review", result=f"hecho\n{resultado}\nStructure: none")
+    salida = srv.update_task(project="demo", id="T-001", status="in_review",
+                             result=f"hecho\n{resultado}\nStructure: none", commit="main")
     assert re.fullmatch(r"T-001 → in_review · commit \S+", salida), salida
 
 
@@ -237,7 +238,8 @@ def test_in_review_required_con_workers_valida_no_avisa(srv, proyecto, resultado
 def test_in_review_sin_required_no_avisa(srv, proyecto, politica):
     srv.update_project(name="demo", delegation=politica)
     _en_curso(srv)
-    salida = srv.update_task(project="demo", id="T-001", status="in_review", result="hecho\nStructure: none")
+    salida = srv.update_task(project="demo", id="T-001", status="in_review",
+                             result="hecho\nStructure: none", commit="main")
     assert re.fullmatch(r"T-001 → in_review · commit \S+", salida), salida
 
 

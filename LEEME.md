@@ -309,6 +309,12 @@ estas formas: `Baseline: unchanged`, `Baseline: lowered only (<k>)`, `Baseline: 
 `ruta<TAB>entero` (se ignoran líneas vacías y las que empiezan con `#`). El estado cambia siempre; si git falla o la
 carpeta no es un repositorio, no se agrega la línea y la respuesta avisa.
 
+Además, `update_task(..., "in_review")` comprueba con lecturas de git (sin `fetch` ni cambios de referencias) si el
+commit de la tarea (o la punta de su rama) contiene la rama principal local y `origin/<principal>` cuando existe, y si
+la principal local está atrasada, dejando una línea `Branch base:` en el bloque de resultado guardado. La respuesta solo
+avisa cuando faltan commits, la principal local está atrasada o git falla (en ese caso no se agrega la línea y el estado
+cambia igual).
+
 Instalación del comando: una sola vez por equipo, con los enlaces globales de la sección 12 (no se copia por repositorio).
 Claude Code debe tener el MCP registrado (sección 2) para leer y actualizar la tarea.
 
