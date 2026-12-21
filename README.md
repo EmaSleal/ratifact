@@ -113,7 +113,7 @@ Per-project (or per-repo with `repo` in multi-repo projects) settings in `update
 `register_project` for single-repo projects; `"inherit"` removes either):
 
 - `main_branch`: branch name (valid git branch name without spaces or `..`) used instead of trying `main`/`master` for
-  both the 500-line check in `create_task` and baseline comparison.
+  the 500-line check in `create_task`, baseline comparison and the branch-base check.
 - `size_baseline`: repository-relative path (no `..` or wildcards) to a size-ratchet baseline file (`path<TAB>integer`
   per row; empty lines and `#` comments are ignored). When set, `update_task(..., "in_review")` reads it via git on the
   main branch and on the task `commit` (or task branch) without touching the working tree, and appends one `Baseline:`
@@ -121,6 +121,12 @@ Per-project (or per-repo with `repo` in multi-repo projects) settings in `update
   `Baseline: missing`, `Baseline: <n> row(s) added (...); <m> value(s) raised (...); <k> lowered/removed` omitting zero
   parts, or `Baseline: changed, unparseable (+<a>/-<b> lines)`). The status always changes; if git fails or the folder
   is not a git repo, no line is added and the response warns.
+
+`update_task(..., "in_review")` also runs a read-only git check (no fetch or ref changes) comparing the task `commit`
+(or task branch) against the local main branch and `origin/<main>` when present, and appends a `Branch base:` line to
+the saved result block (`up to date with ...`, missing commits per ref, and whether local main is behind `origin`). The
+response warns only when commits are missing, local main is behind `origin`, or git cannot run; it never blocks
+`in_review`.
 
 ## Codex
 
