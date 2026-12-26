@@ -17,7 +17,8 @@ from ratifact.esquema import ARCHIVO_ESQUEMA, IDIOMA_NUEVAS, _bloqueo, _escribir
 from ratifact.integraciones.registro import _parsear_integraciones
 from ratifact.plantillas import PLANTILLA_AGENTES
 from ratifact.proyectos_aux import (_actualizar_opciones_repo, _actualizar_pruebas, _detectar_pruebas,
-                                    _detectar_pruebas_proyecto, _instrucciones, _linea_pruebas, _validar_ruta_proyecto)
+                                    _detectar_pruebas_proyecto, _instrucciones, _linea_pruebas, _validar_ruta_proyecto,
+                                    aplicar_premortem, pregunta_premortem, validar_premortem)
 from ratifact.registros import _commit, _escribir_atomico, _regenerar_vistas
 from ratifact.vocabulario import CARPETAS_V1
 
@@ -60,7 +61,7 @@ def project_instructions(project: str) -> str:
 
 @herramienta
 def register_project(name: str, path: str, memory: str = "", tests: str = "",
-                     main_branch: str = "", size_baseline: str = "") -> str:
+                     main_branch: str = "", size_baseline: str = "", premortem: str = "") -> str:
     """Registers a project: adds it to projects.json, initializes its memory (its own git repo) and returns the
     instructions to paste into Claude and into CLAUDE.md/AGENTS.md. If `name` is already registered but its memory
     folder is missing or empty, it only initializes that memory (the other arguments are ignored; change them with
@@ -70,6 +71,10 @@ def register_project(name: str, path: str, memory: str = "", tests: str = "",
     pytest, cargo, go). `main_branch`: optional main branch name (defaults to trying main and master); valid git branch
     name without spaces or '..'. `size_baseline`: optional repository-relative path to the size-ratchet baseline file
     (no '..' or wildcards); in multi-repo projects set `main_branch` and `size_baseline` per repo with update_project.
+    `premortem`: on | off, a short planning step before create_task (name what could bring a task back with corrections
+    and turn each cause into a criterion); with `on`, the returned instructions include its text. Off by default. If
+    omitted, it stays unset and the response asks you to ask the user; never choose for them. ratifact does not edit
+    CLAUDE.md/AGENTS.md.
     Only with the user's confirmation."""
     nombre, ruta, memoria, pruebas = name, path, memory, tests
 
@@ -78,6 +83,7 @@ def register_project(name: str, path: str, memory: str = "", tests: str = "",
             raise ErrorMemoria("Invalid name: lowercase letters, digits, '-' and '_' (2–41 characters).")
         rama = _linea_base.validar_rama(main_branch) if main_branch.strip() else ""
         base = _linea_base.validar_ruta_base(size_baseline) if size_baseline.strip() else ""
+        premortem_v = validar_premortem(premortem) if premortem.strip() else ""
         proyectos = _proyectos() if CONFIG.exists() else {}
         if nombre in proyectos:
             mem = _mem(nombre)
@@ -105,6 +111,8 @@ def register_project(name: str, path: str, memory: str = "", tests: str = "",
             entrada[_linea_base.CLAVE_RAMA] = rama
         if base and base != _linea_base.HEREDAR:
             entrada[_linea_base.CLAVE_BASE] = base
+        if premortem_v:
+            aplicar_premortem(entrada, premortem_v)
         proyectos[nombre] = entrada
         CONFIG.parent.mkdir(parents=True, exist_ok=True)
         _escribir_atomico(CONFIG, json.dumps(proyectos, indent=2, ensure_ascii=False) + "\n")
@@ -123,17 +131,18 @@ def register_project(name: str, path: str, memory: str = "", tests: str = "",
                      "block below to the CLAUDE.md/AGENTS.md of the root and of each repo."
                      + ("" if _es_repo(r) else " The root folder is not a repo: what is saved in its docs/ is "
                         "not versioned (use <repo>/docs/ or the memory)."))
-        return f"{resultado}{aviso}\n\n{_instrucciones(nombre)}"
+        pregunta = "" if premortem_v else f"\n\n{pregunta_premortem(nombre)}"
+        return f"{resultado}{aviso}\n\n{_instrucciones(nombre)}{pregunta}"
     return _ejecutar(f)
 
 
 @herramienta
 def update_project(name: str, path: str = "", tests: str = "", repo: str = "", redetect: bool = False,
                    integrations: str = "", models: str = "", delegation: str = "",
-                   main_branch: str = "", size_baseline: str = "") -> str:
+                   main_branch: str = "", size_baseline: str = "", premortem: str = "") -> str:
     """Updates a project already registered in projects.json without editing it by hand. Give at least one of
-    `path`, `tests`, `repo`, `redetect=True`, `integrations`, `models`, `delegation`, `main_branch` or `size_baseline`;
-    with none, it returns an error and leaves the file untouched.
+    `path`, `tests`, `repo`, `redetect=True`, `integrations`, `models`, `delegation`, `main_branch`, `size_baseline`
+    or `premortem`; with none, it returns an error and leaves the file untouched.
     `path`: new code folder, when it moved. Same checks as register_project (inside the projects folder, an
     existing folder, and not containing the project's memory, which must live outside the code repository).
     If the project is multi-repo and the stored `tests` keeps keys that are no longer repos under the new path, the
@@ -154,7 +163,10 @@ def update_project(name: str, path: str = "", tests: str = "", repo: str = "", r
     `main_branch`: main branch name used instead of trying main/master (valid git branch name without spaces or '..');
     in multi-repo projects, `repo` says which repo it applies to. "inherit" removes it.
     `size_baseline`: repository-relative path to the size-ratchet baseline file (no '..' or wildcards), compared on
-    `update_task(..., "in_review")`; in multi-repo projects, `repo` says which repo it applies to. "inherit" removes it."""
+    `update_task(..., "in_review")`; in multi-repo projects, `repo` says which repo it applies to. "inherit" removes it.
+    `premortem`: on | off, for the whole project: with `on`, project_instructions returns the pre-mortem text for the
+    Claude project instructions and a section for CLAUDE.md/AGENTS.md (ratifact does not edit those files). "inherit"
+    removes it (unset means off). Set it only as the user asks."""
     nombre, ruta, pruebas, repositorio, redetectar, integraciones = name, path, tests, repo, redetect, integrations
     modelos = models
 
@@ -164,12 +176,15 @@ def update_project(name: str, path: str = "", tests: str = "", repo: str = "", r
             raise ErrorMemoria(f"Project '{nombre}' is not registered."
                                f"{_pista_nombre(_sugerencia_nombre(nombre, proyectos), proyectos)}")
         if not (ruta.strip() or pruebas.strip() or repositorio.strip() or redetectar or integraciones.strip()
-                or modelos.strip() or delegation.strip() or main_branch.strip() or size_baseline.strip()):
+                or modelos.strip() or delegation.strip() or main_branch.strip() or size_baseline.strip()
+                or premortem.strip()):
             raise ErrorMemoria("Nothing to update: give `path`, `tests`, `repo`, `redetect=True`, "
-                               "`integrations`, `models`, `delegation`, `main_branch` or `size_baseline`.")
+                               "`integrations`, `models`, `delegation`, `main_branch`, `size_baseline` or "
+                               "`premortem`.")
         politica = _delegacion.validar_proyecto(delegation) if delegation.strip() else ""
         rama = _linea_base.validar_rama(main_branch) if main_branch.strip() else ""
         base = _linea_base.validar_ruta_base(size_baseline) if size_baseline.strip() else ""
+        premortem_v = validar_premortem(premortem, heredar=True) if premortem.strip() else ""
         if redetectar and pruebas.strip():
             raise ErrorMemoria("`redetect` and `tests` are incompatible: asking to redetect the command and giving "
                                "it at the same time makes no sense; use one of them.")
@@ -220,6 +235,9 @@ def update_project(name: str, path: str = "", tests: str = "", repo: str = "", r
 
         if politica:
             cambios.append(_delegacion.aplicar_proyecto(proyectos[nombre], politica))
+
+        if premortem_v:
+            cambios.append(aplicar_premortem(proyectos[nombre], premortem_v))
 
         _escribir_atomico(CONFIG, json.dumps(proyectos, indent=2, ensure_ascii=False) + "\n")
         mensaje = f"'{nombre}' updated:\n" + "\n".join(f"- {c}" for c in cambios)

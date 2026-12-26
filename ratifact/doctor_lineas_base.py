@@ -1,5 +1,5 @@
-"""Doctor, projects section: shows `main_branch` / `size_baseline` and checks (read-only, git plumbing only) that the
-baseline file exists on the main branch. Informs only: never adds a pending action and never raises."""
+"""Doctor, projects section: shows `main_branch` / `size_baseline` / `premortem` and checks (read-only, git plumbing
+only) that the baseline file exists on the main branch. Informs only: never adds a pending action and never raises."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -7,6 +7,7 @@ from pathlib import Path
 from ratifact.config import ErrorMemoria, _es_repo
 from ratifact.linea_base import (CLAVE_BASE, CLAVE_RAMA, _git, _leer_blob, opcion_repo, rama_principal,
                                  validar_ruta_base)
+from ratifact.proyectos_aux import CLAVE_PREMORTEM
 
 
 def _ambitos(entrada: dict) -> list[str]:
@@ -44,7 +45,7 @@ def _comprobar(raiz: Path | None, rama_cfg: str, ruta: str) -> str:
 
 
 def lineas(entrada: dict, codigo: Path | None) -> list[str]:
-    """Lines (already indented) for one project; empty when neither option is configured."""
+    """Lines (already indented) for one project; empty when none of the options is configured."""
     out: list[str] = []
     for repo in _ambitos(entrada):
         prefijo = f"    repo {repo}: " if repo else "    "
@@ -55,4 +56,8 @@ def lineas(entrada: dict, codigo: Path | None) -> list[str]:
         if ruta:
             raiz = codigo / repo if codigo and repo else codigo
             out.append(f"{prefijo}{CLAVE_BASE}: {ruta} ({_comprobar(raiz, rama, ruta)})")
+    premortem = entrada.get(CLAVE_PREMORTEM)
+    if premortem is not None:
+        valido = premortem in ("on", "off")
+        out.append(f"    {CLAVE_PREMORTEM}: " + (premortem if valido else f"{premortem!r} (invalid, treated as off)"))
     return out
