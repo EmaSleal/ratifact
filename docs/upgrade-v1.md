@@ -305,3 +305,45 @@ What to do after updating:
    `CLAUDE.md`/`AGENTS.md` of your registered projects.
 4. Approvals: `accept_decision` is the only acceptance tool left; keep it as *requires approval*. Entries for
    `accept_decisions` in your client settings are no longer needed and can be removed.
+
+## Release 1.2
+
+Release 1.2 does not change the MCP tool contract (still 27 tools) and does not migrate memories (the memory schema
+remains v2, so `ratifact upgrade` is not needed when updating from 1.1).
+
+What is new in 1.2:
+
+- **`ratifact web [--port N]`**: starts a local, read-only web dashboard bound exclusively to `127.0.0.1` (default port
+  `8737`; `--port 0` picks a free port). It accepts `GET` and `HEAD` only (write methods return HTTP 405) and rejects
+  foreign `Host` headers (HTTP 403). Every request reads directly from disk without modifying or migrating any memory.
+  It opens on a cross-project inbox (`/`) and also provides views for tasks across projects (`/tasks`), project
+  overviews and records (`/p/<project>`), project documents (`/d/<project>`), and cross-project literal search
+  (`/search`). Decisions are still accepted in the client, never from the web dashboard.
+- **`Branch base:` check on `update_task(..., "in_review")`**: runs read-only git checks comparing the task commit (or
+  branch) against the project's main branch (`main_branch`, else `main`/`master`) and `origin/<main>` when present. It
+  appends a `Branch base:` line to the saved result block and adds a warning to the response when commits are missing or
+  the local main branch is behind `origin/<main>` (or if git cannot be checked). It never blocks the status transition.
+  **Limit:** `ratifact` never runs `git fetch`, so the remote reference (`origin/<main>`) is only as up to date as your
+  last `fetch`.
+- **Up-to-date base branch in `/run-task`**: before creating a new task branch, `/run-task` switches to the main branch
+  and, if it has a remote, runs `git fetch` and `git merge --ff-only`, stopping to report if it cannot fast-forward
+  cleanly instead of branching from an outdated tip.
+- **`ratifact report` `"longest wait"` marker**: the task-flow section now compares only queue statuses (`todo`,
+  `in_review`, `changes_requested`); `in_progress` is active execution time, not wait, so it is excluded from
+  `"longest wait"`.
+
+### Upgrading to 1.2
+
+Follow these steps in order:
+
+1. **Upgrade the package**: run `uv tool upgrade ratifact` (from PyPI) or
+   `uv tool install --reinstall <path to the clone>` (from a local checkout).
+2. **Close every client** (Claude Desktop, Claude Code, Codex, Pi).
+3. **Run `ratifact install --apply`** (from the fixed installation): this is what updates the `/run-task` skill links to
+   the newly installed package (relinking symlinks that still point to an older install path or are broken, and
+   reporting any real file or folder it does not overwrite) and keeps MCP client configuration aligned without touching
+   or migrating memories. Without this step, a client can keep using the previous version of `/run-task`.
+4. **Restart every client** so each one launches `ratifact serve` from the updated installation.
+5. **Run `ratifact doctor`**: read-only check that verifies the installed version and build, flags any `ratifact serve`
+   process still running from before the update, checks MCP client configuration and `/run-task` links, and reports
+   registered projects and pending actions (`Pending actions: none` when everything is clean).
