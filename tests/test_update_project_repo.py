@@ -164,6 +164,12 @@ def uno_custom(srv, entorno):
     }
 
 
+@pytest.fixture
+def multi_ambos_custom(multi_custom, srv):
+    assert not srv.update_project(name="multi", repo="web", tests="go test -v ./...").startswith("ERROR")
+    return multi_custom
+
+
 def _valor_global(opcion: str, movido: Path) -> str:
     return {
         "premortem": "on",
@@ -189,28 +195,53 @@ def test_repo_con_opcion_de_todo_el_proyecto_da_error_sin_tocar_nada(srv, multi_
     assert json.loads(cfg.read_text(encoding="utf-8"))["multi"]["tests"]["api"] == "pytest -x"
 
 
-# ───────────────────────── criterios 2, 3 y 4: combinadas con opciones válidas con repo ─────────────────────────
+# ───────────────────────── criterios 2, 3 y 12-13: mixtas (repo + global + opción por repo) ─────────────────────────
 
-@pytest.mark.parametrize("extras, opcion_global", [
-    ({"tests": "pytest -k fast"}, "delegation"),
-    ({"redetect": True}, "premortem"),
-    ({"main_branch": "prod"}, "models"),
-    ({"size_baseline": "metrics/base.tsv"}, "integrations"),
-    ({"main_branch": "prod", "size_baseline": "metrics/base.tsv"}, "path"),
+@pytest.mark.parametrize("extras, opcion_global, esperado", [
+    (
+        {"tests": "pytest -k fast"},
+        "delegation",
+        "ERROR: `repo` cannot be used with `delegation`: it applies to the whole project. "
+        "Make two calls: one with `repo` and `tests`; another without `repo` with `delegation`.",
+    ),
+    (
+        {"redetect": True},
+        "premortem",
+        "ERROR: `repo` cannot be used with `premortem`: it applies to the whole project. "
+        "Make two calls: one with `repo` and `redetect`; another without `repo` with `premortem`.",
+    ),
+    (
+        {"main_branch": "prod"},
+        "models",
+        "ERROR: `repo` cannot be used with `models`: it applies to the whole project. "
+        "Make two calls: one with `repo` and `main_branch`; another without `repo` with `models`.",
+    ),
+    (
+        {"size_baseline": "metrics/base.tsv"},
+        "integrations",
+        "ERROR: `repo` cannot be used with `integrations`: it applies to the whole project. "
+        "Make two calls: one with `repo` and `size_baseline`; another without `repo` with `integrations`.",
+    ),
+    (
+        {"main_branch": "prod", "size_baseline": "metrics/base.tsv"},
+        "path",
+        "ERROR: `repo` cannot be used with `path`: it applies to the whole project. "
+        "Make two calls: one with `repo` and `main_branch`, `size_baseline`; another without `repo` with `path`.",
+    ),
 ], ids=["tests+delegation", "redetect+premortem", "main_branch+models", "size_baseline+integrations", "ambas+path"])
-def test_repo_con_opcion_global_y_opcion_valida_rechaza_y_no_aplica_nada(srv, multi_custom, extras, opcion_global):
+def test_repo_con_opcion_global_y_opcion_valida_rechaza_y_no_aplica_nada(
+    srv, multi_custom, extras, opcion_global, esperado,
+):
     cfg = multi_custom["cfg"]
     antes = cfg.read_bytes()
     kwargs = {"repo": "api", **extras, opcion_global: _valor_global(opcion_global, multi_custom["movido"])}
     salida = srv.update_project(name="multi", **kwargs)
-    assert salida == (
-        f"ERROR: `repo` cannot be used with `{opcion_global}`: it applies to the whole project. "
-        "Repeat the call without `repo`."
-    )
+    assert salida == esperado
+    assert "Repeat the call without `repo`" not in salida
     assert cfg.read_bytes() == antes
 
 
-# ───────────────────────── criterio 4: texto exacto con una y con varias opciones ─────────────────────────
+# ───────────────────────── criterios 4 y 11: texto exacto solo opciones globales ─────────────────────────
 
 def test_mensaje_exacto_para_una_y_varias_opciones_globales(srv, multi_custom):
     cfg = multi_custom["cfg"]
@@ -222,15 +253,14 @@ def test_mensaje_exacto_para_una_y_varias_opciones_globales(srv, multi_custom):
         "Repeat the call without `repo`."
     )
 
-    varias = srv.update_project(name="multi", repo="api", main_branch="prod",
-                                models="write=sonnet", premortem="on")
+    varias = srv.update_project(name="multi", repo="api", models="write=sonnet", premortem="on")
     assert varias == (
         "ERROR: `repo` cannot be used with `models`, `premortem`: they apply to the whole project. "
         "Repeat the call without `repo`."
     )
 
     todas = srv.update_project(
-        name="multi", repo="api", tests="pytest -k x",
+        name="multi", repo="api",
         path=str(multi_custom["movido"]), integrations="codegraph=off",
         models="write=sonnet", delegation="off", premortem="on",
     )
@@ -239,6 +269,73 @@ def test_mensaje_exacto_para_una_y_varias_opciones_globales(srv, multi_custom):
         "they apply to the whole project. Repeat the call without `repo`."
     )
     assert cfg.read_bytes() == antes
+
+
+# ───────────────────────── criterio 13: texto exacto mixto con varias opciones en ambos grupos ─────────────────────────
+
+def test_mensaje_exacto_mixto_con_varias_opciones_en_ambos_grupos(srv, multi_custom):
+    cfg = multi_custom["cfg"]
+    antes = cfg.read_bytes()
+
+    varias = srv.update_project(
+        name="multi", repo="api",
+        main_branch="prod", size_baseline="metrics/base.tsv",
+        models="write=sonnet", premortem="on",
+    )
+    assert varias == (
+        "ERROR: `repo` cannot be used with `models`, `premortem`: they apply to the whole project. "
+        "Make two calls: one with `repo` and `main_branch`, `size_baseline`; "
+        "another without `repo` with `models`, `premortem`."
+    )
+    assert "Repeat the call without `repo`" not in varias
+
+    todas = srv.update_project(
+        name="multi", repo="api",
+        tests="pytest -k x", main_branch="prod",
+        path=str(multi_custom["movido"]), integrations="codegraph=off",
+        models="write=sonnet", delegation="off", premortem="on",
+    )
+    assert todas == (
+        "ERROR: `repo` cannot be used with `path`, `integrations`, `models`, `delegation`, `premortem`: "
+        "they apply to the whole project. "
+        "Make two calls: one with `repo` and `tests`, `main_branch`; "
+        "another without `repo` with `path`, `integrations`, `models`, `delegation`, `premortem`."
+    )
+    assert cfg.read_bytes() == antes
+
+
+# ───────────────────────── criterio 14: seguir las dos llamadas del mensaje mixto ─────────────────────────
+
+@pytest.mark.parametrize("llamada_repo, opcion_global, cmd_api_final, clave_extra, valor_extra", [
+    ({"tests": "pytest -k fast"}, "delegation", "pytest -k fast", "delegation", "off"),
+    ({"redetect": True}, "premortem", "python -m pytest -q", "premortem", "on"),
+    ({"main_branch": "prod"}, "models", "pytest -x", "models", {"write": "sonnet"}),
+    ({"size_baseline": "metrics/base.tsv"}, "integrations", "pytest -x", "integrations", {"codegraph": "off"}),
+], ids=["tests", "redetect", "main_branch", "size_baseline"])
+def test_dos_llamadas_de_mensaje_mixto_guardan_y_conservan_comandos(
+    srv, multi_ambos_custom, llamada_repo, opcion_global, cmd_api_final, clave_extra, valor_extra,
+):
+    cfg = multi_ambos_custom["cfg"]
+    valor_glob = _valor_global(opcion_global, multi_ambos_custom["movido"])
+    antes = cfg.read_bytes()
+
+    mixta = srv.update_project(name="multi", repo="api", **llamada_repo, **{opcion_global: valor_glob})
+    assert mixta.startswith("ERROR:") and "Make two calls:" in mixta
+    assert cfg.read_bytes() == antes
+
+    r1 = srv.update_project(name="multi", repo="api", **llamada_repo)
+    r2 = srv.update_project(name="multi", **{opcion_global: valor_glob})
+    assert not r1.startswith("ERROR")
+    assert not r2.startswith("ERROR")
+
+    datos = json.loads(cfg.read_text(encoding="utf-8"))["multi"]
+    assert datos[clave_extra] == valor_extra
+    assert datos["tests"]["api"] == cmd_api_final
+    assert datos["tests"]["web"] == "go test -v ./..."
+    if "main_branch" in llamada_repo:
+        assert datos["main_branch"] == {"api": "prod"}
+    if "size_baseline" in llamada_repo:
+        assert datos["size_baseline"] == {"api": "metrics/base.tsv"}
 
 
 def test_repo_con_opcion_global_en_un_solo_repo_tambien_da_error(srv, uno_custom):
@@ -320,12 +417,12 @@ def test_precedencia_cuando_coinciden_varios_errores(srv, multi_custom):
     s2 = srv.update_project(name="multi", repo="api", delegation="malo", main_branch="con espacios")
     assert s2 == (
         "ERROR: `repo` cannot be used with `delegation`: it applies to the whole project. "
-        "Repeat the call without `repo`."
+        "Make two calls: one with `repo` and `main_branch`; another without `repo` with `delegation`."
     )
     s3 = srv.update_project(name="multi", repo="api", redetect=True, tests="pytest", premortem="on")
     assert s3 == (
         "ERROR: `repo` cannot be used with `premortem`: it applies to the whole project. "
-        "Repeat the call without `repo`."
+        "Make two calls: one with `repo` and `tests`, `redetect`; another without `repo` with `premortem`."
     )
     s4 = srv.update_project(name="multi", repo="nada", delegation="off")
     assert s4 == (

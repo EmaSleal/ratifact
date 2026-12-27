@@ -23,7 +23,8 @@ def validar_premortem(valor: str, heredar: bool = False) -> str:
 
 
 def validar_repo_con_opciones(repo: str, *, path: str = "", integrations: str = "", models: str = "",
-                              delegation: str = "", premortem: str = "") -> None:
+                              delegation: str = "", premortem: str = "", tests: str = "",
+                              redetect: bool = False, main_branch: str = "", size_baseline: str = "") -> None:
     """Rechaza `repo` junto con opciones de todo el proyecto, sin tocar la configuración."""
     if not repo.strip():
         return
@@ -33,10 +34,20 @@ def validar_repo_con_opciones(repo: str, *, path: str = "", integrations: str = 
     ) if valor.strip()]
     if not globales:
         return
-    lista = ", ".join(f"`{o}`" for o in globales)
+    por_repo = [nombre for nombre, activo in (
+        ("tests", bool(tests.strip())), ("redetect", bool(redetect)),
+        ("main_branch", bool(main_branch.strip())), ("size_baseline", bool(size_baseline.strip())),
+    ) if activo]
+    lista_glob = ", ".join(f"`{o}`" for o in globales)
     verbo = "it applies" if len(globales) == 1 else "they apply"
+    if por_repo:
+        lista_repo = ", ".join(f"`{o}`" for o in por_repo)
+        raise ErrorMemoria(
+            f"`repo` cannot be used with {lista_glob}: {verbo} to the whole project. "
+            f"Make two calls: one with `repo` and {lista_repo}; another without `repo` with {lista_glob}."
+        )
     raise ErrorMemoria(
-        f"`repo` cannot be used with {lista}: {verbo} to the whole project. Repeat the call without `repo`."
+        f"`repo` cannot be used with {lista_glob}: {verbo} to the whole project. Repeat the call without `repo`."
     )
 
 

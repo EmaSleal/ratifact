@@ -186,7 +186,8 @@ def update_project(name: str, path: str = "", tests: str = "", repo: str = "", r
                                "`integrations`, `models`, `delegation`, `main_branch`, `size_baseline` or "
                                "`premortem`.")
         validar_repo_con_opciones(repositorio, path=ruta, integrations=integraciones, models=modelos,
-                                  delegation=delegation, premortem=premortem)
+                                  delegation=delegation, premortem=premortem, tests=pruebas, redetect=redetectar,
+                                  main_branch=main_branch, size_baseline=size_baseline)
         politica = _delegacion.validar_proyecto(delegation) if delegation.strip() else ""
         rama = _linea_base.validar_rama(main_branch) if main_branch.strip() else ""
         base = _linea_base.validar_ruta_base(size_baseline) if size_baseline.strip() else ""
