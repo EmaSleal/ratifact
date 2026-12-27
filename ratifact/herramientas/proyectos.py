@@ -19,7 +19,7 @@ from ratifact.plantillas import PLANTILLA_AGENTES
 from ratifact.proyectos_aux import (_actualizar_opciones_repo, _actualizar_pruebas, _detectar_pruebas,
                                     _detectar_pruebas_proyecto, _instrucciones, _linea_pruebas, _validar_ruta_proyecto,
                                     aplicar_premortem, nota_premortem, pregunta_premortem,
-                                    validar_premortem)
+                                    validar_premortem, validar_repo_con_opciones)
 from ratifact.registros import _commit, _escribir_atomico, _regenerar_vistas
 from ratifact.vocabulario import CARPETAS_V1
 
@@ -150,6 +150,9 @@ def update_project(name: str, path: str = "", tests: str = "", repo: str = "", r
     change is applied anyway but the response lists them and suggests `redetect=True`.
     `tests`: command the coding agent uses to verify tasks (/run-task). In multi-repo projects, `repo` says which
     repo it applies to.
+    `repo`: repository name in a multi-repo project. Only allowed alone (redetects that repo's test command) or with
+    per-repo options (`tests`, `redetect`, `main_branch`, `size_baseline`); passing it with any project-wide option
+    (`path`, `integrations`, `models`, `delegation`, `premortem`) returns an error and changes nothing.
     `redetect`: True to detect the command again from the project files instead of giving it with `tests` (both at
     once are incompatible). In a single-repo project it redetects the whole command; in a multi-repo one it
     redetects all repos, or only `repo` if given.
@@ -182,6 +185,8 @@ def update_project(name: str, path: str = "", tests: str = "", repo: str = "", r
             raise ErrorMemoria("Nothing to update: give `path`, `tests`, `repo`, `redetect=True`, "
                                "`integrations`, `models`, `delegation`, `main_branch`, `size_baseline` or "
                                "`premortem`.")
+        validar_repo_con_opciones(repositorio, path=ruta, integrations=integraciones, models=modelos,
+                                  delegation=delegation, premortem=premortem)
         politica = _delegacion.validar_proyecto(delegation) if delegation.strip() else ""
         rama = _linea_base.validar_rama(main_branch) if main_branch.strip() else ""
         base = _linea_base.validar_ruta_base(size_baseline) if size_baseline.strip() else ""

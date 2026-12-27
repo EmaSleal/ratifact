@@ -125,7 +125,10 @@ duplicated blocks) without failing the task for them, and the result declares th
 `update_task(..., "in_review")` warns if that line is missing.
 
 Per-project (or per-repo with `repo` in multi-repo projects) settings in `update_project` (also accepted by
-`register_project` for single-repo projects; `"inherit"` removes either):
+`register_project` for single-repo projects; `"inherit"` removes either; in `update_project`, `repo` is only allowed
+alone to redetect that repo's test command or with per-repo options `tests`, `redetect`, `main_branch` and
+`size_baseline` — combining it with any project-wide option `path`, `integrations`, `models`, `delegation` or
+`premortem` returns an error and changes nothing):
 
 - `main_branch`: branch name (valid git branch name without spaces or `..`) used instead of trying `main`/`master` for
   the 500-line check in `create_task`, baseline comparison and the branch-base check.

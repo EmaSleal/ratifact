@@ -22,6 +22,24 @@ def validar_premortem(valor: str, heredar: bool = False) -> str:
     return v
 
 
+def validar_repo_con_opciones(repo: str, *, path: str = "", integrations: str = "", models: str = "",
+                              delegation: str = "", premortem: str = "") -> None:
+    """Rechaza `repo` junto con opciones de todo el proyecto, sin tocar la configuración."""
+    if not repo.strip():
+        return
+    globales = [nombre for nombre, valor in (
+        ("path", path), ("integrations", integrations), ("models", models),
+        ("delegation", delegation), ("premortem", premortem),
+    ) if valor.strip()]
+    if not globales:
+        return
+    lista = ", ".join(f"`{o}`" for o in globales)
+    verbo = "it applies" if len(globales) == 1 else "they apply"
+    raise ErrorMemoria(
+        f"`repo` cannot be used with {lista}: {verbo} to the whole project. Repeat the call without `repo`."
+    )
+
+
 def aplicar_premortem(entrada: dict, valor: str) -> str:
     """Guarda (o quita, con inherit) la opción en la entrada de projects.json; devuelve el cambio."""
     if valor == _linea_base.HEREDAR:
