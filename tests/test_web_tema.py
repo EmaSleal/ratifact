@@ -18,7 +18,8 @@ USOS = {"letra": ("fondo", "barra", "tarjeta", "rosa"), "sec": ("fondo", "barra"
         "rojo": ("fondo", "barra", "tarjeta"), "naranja": ("fondo", "tarjeta")}
 # variable -> exact selectors whose rules use it
 USO_UNICO = {"rojo": {"nav.barra .noleido", ".noleido", "div.avisos h2", ".total.rojo strong", ".vencido"},
-             "naranja": {".total.naranja strong"}, "rosa": {"nav.barra a[aria-current]"}}
+             "naranja": {".total.naranja strong"},
+             "rosa": {"nav.barra a[aria-current]", ".periodos a[aria-current]"}}
 
 
 def _variables(bloque: str) -> dict[str, str]:

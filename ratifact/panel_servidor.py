@@ -1,10 +1,11 @@
 """HTTP server of `ratifact web`: listens only on 127.0.0.1, answers GET and HEAD only, rejects any Host other than
 127.0.0.1:<port> or localhost:<port> (against DNS rebinding) and sends no CORS headers. It only reads: each request
-builds its page again from disk. Routes: "/" (inbox), "/p/<project>" (project page), "/p/<project>/<id>" (record
-page), "/tasks[?project=<project>]" (open tasks), "/d/<project>" (documents list), "/d/<project>/<path>" (document
-page) and "/search?q=…" (cross-project search); anything else, or a segment that does not decode cleanly, is a 404
-that never repeats what was asked. Each connection gets its own thread and a fixed time limit, so an idle connection
-never blocks the page and Ctrl+C never waits for it."""
+reads the current records from disk and reuses each memory's git history in memory until its HEAD changes. Routes:
+"/" (inbox), "/p/<project>" (project page), "/p/<project>/<id>" (record page), "/tasks[?project=<project>]" (open
+tasks), "/flow[?days=7|30|90]" (task flow across projects), "/d/<project>" (documents list), "/d/<project>/<path>"
+(document page) and "/search?q=…" (cross-project search); anything else, or a segment that does not decode cleanly,
+is a 404 that never repeats what was asked. Each connection gets its own thread and a fixed time limit, so an idle
+connection never blocks the page and Ctrl+C never waits for it."""
 from __future__ import annotations
 
 import errno
@@ -13,8 +14,8 @@ import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote
 
-from ratifact import (panel_barra, panel_busqueda, panel_datos, panel_docs, panel_ficha, panel_html, panel_html_resumen,
-                      panel_resumen, panel_tareas, registros)
+from ratifact import (panel_barra, panel_busqueda, panel_datos, panel_docs, panel_ficha, panel_flujo, panel_html,
+                      panel_html_flujo, panel_html_resumen, panel_resumen, panel_tareas, registros)
 
 DIRECCION = "127.0.0.1"     # fixed on purpose: there is no option to change it
 PUERTO_POR_DEFECTO = 8737
@@ -93,6 +94,25 @@ def _consulta_tareas(path: str) -> tuple[str, bool] | None:
     return next((v for k, v in pares if k == "project"), ""), True
 
 
+def _consulta_flujo(path: str) -> int | None:
+    """7, 30 or 90 for /flow[?days=…], -1 if `days` is invalid (404), or None for any other path."""
+    base, _, qs = path.split("#", 1)[0].partition("?")
+    if base != "/flow":
+        return None
+    if not qs:
+        return panel_flujo.PERIODO_POR_DEFECTO
+    try:
+        pares = parse_qsl(qs, keep_blank_values=True, errors="strict")
+    except UnicodeDecodeError:
+        return -1
+    valores = [v for k, v in pares if k == "days"]
+    if not valores:
+        return panel_flujo.PERIODO_POR_DEFECTO
+    if len(valores) == 1 and valores[0] in ("7", "30", "90"):
+        return int(valores[0])
+    return -1
+
+
 def _leer_seguro() -> panel_datos.Lectura | None:
     """The request's one read of every project for the sidebar and the page, or None if it fails (the page then
     reads what it needs by itself and the sidebar says it is not available)."""
@@ -129,6 +149,13 @@ def _despachar(path: str) -> str | None:
         lectura = _leer_seguro() if tareas[1] else None
         v = panel_tareas.vista(tareas[0], hoy, lectura) if tareas[1] else None
         return panel_html_resumen.tareas(v, panel_barra.barra("tasks", lectura, hoy)) if v is not None else None
+    flujo = _consulta_flujo(path)
+    if flujo is not None:
+        if flujo < 0:
+            return None
+        lectura = _leer_seguro()
+        v = panel_flujo.vista(flujo, lectura=lectura)
+        return panel_html_flujo.flujo(v, panel_barra.barra("flow", lectura, hoy))
     docs = _ruta_docs(path)
     if docs is not None:
         if len(docs) == 1:

@@ -56,6 +56,21 @@ def _fecha_en_periodo(meta: dict, desde: dt.datetime) -> bool:
     return True
 
 
+def formatear_tiempos(cifra: CifraEstado) -> tuple[str, str]:
+    """(median, mean) with the shared unit and rounding rule: days when median > 48 h, else hours, 1 decimal."""
+    if not cifra.tareas or cifra.mediana_h is None or cifra.promedio_h is None:
+        return "—", "—"
+    escala, unidad = (24.0, "d") if cifra.mediana_h > 48.0 else (1.0, "h")
+    return f"{cifra.mediana_h / escala:.1f} {unidad}", f"{cifra.promedio_h / escala:.1f} {unidad}"
+
+
+def formatear_retrabajo(retrabajo: int, medidas: int, vacio: str = "—") -> str:
+    """Rework with its base ("3 of 22, 14 %"), or `vacio` when there are no measured tasks."""
+    if not medidas:
+        return vacio
+    return f"{retrabajo} of {medidas}, {retrabajo / medidas * 100:.0f} %"
+
+
 def _cifra(estado: str, valores: list[float], en_curso: int) -> CifraEstado:
     if not valores:
         return CifraEstado(estado, 0, None, None, en_curso)

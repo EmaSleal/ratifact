@@ -7,9 +7,9 @@ import datetime as dt
 import json
 from pathlib import Path
 
-from ratifact.flujo_cifras import CifraEstado, CifrasFlujo, calcular
+from ratifact.flujo_cifras import CifraEstado, CifrasFlujo, calcular, formatear_retrabajo, formatear_tiempos
 from ratifact.flujo_historial import leer_flujo
-from ratifact.informe_memoria import _memoria, _porcentaje, ruta_config
+from ratifact.informe_memoria import _memoria, ruta_config
 from ratifact.plurales import contar
 
 NOTA = ('Note: "longest wait" compares only queue statuses (todo, in_review, changes_requested); in_progress is '
@@ -29,12 +29,10 @@ def _con_tz(t: dt.datetime) -> dt.datetime:
 def _formatear_estado(cifra: CifraEstado, es_mayor: bool) -> str:
     if not cifra.tareas:
         return f"    {cifra.estado:<19}— · 0 tasks"
-    med, prom = cifra.mediana_h, cifra.promedio_h
-    escala, unidad = (24.0, "d") if med > 48.0 else (1.0, "h")
+    med, prom = formatear_tiempos(cifra)
     cuenta = contar(cifra.tareas, "task") + (f" ({cifra.en_curso} ongoing)" if cifra.en_curso else "")
     marca = "  ← longest wait" if es_mayor else ""
-    return (f"    {cifra.estado:<19}median {med / escala:.1f} {unidad} · mean {prom / escala:.1f} {unidad} · "
-            f"{cuenta}{marca}")
+    return f"    {cifra.estado:<19}median {med} · mean {prom} · {cuenta}{marca}"
 
 
 def _proyecto(nombre: str, cifras: CifrasFlujo) -> list[str]:
@@ -43,7 +41,7 @@ def _proyecto(nombre: str, cifras: CifrasFlujo) -> list[str]:
         return []
     return [f"  {nombre}: {contar(medidas, 'measured task')} · no data: {cifras.sin_datos}",
             *(_formatear_estado(c, c.estado == cifras.mayor_espera) for c in cifras.estados),
-            f"    rework: {f'{retrabajo} of {medidas}, {_porcentaje(retrabajo, medidas)}' if medidas else '—'}",
+            f"    rework: {formatear_retrabajo(retrabajo, medidas)}",
             "    WIP: " + " · ".join(f"{e} {n}" for e, n in wip.items())]
 
 

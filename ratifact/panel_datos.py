@@ -1,8 +1,9 @@
 """Data of the `ratifact web` inbox: what waits for the user in every registered project (proposed decisions, tasks
-in review and waiting items whose review date has passed). Read-only and computed on every call (no cache, no
-index): it never migrates a memory, takes the write lock or writes telemetry. A project that cannot be read is
-reported with its reason instead of looking empty. For a task in review it shows since when it waits, from the
-memory's git history (read-only); without a usable history it says "no data"."""
+in review and waiting items whose review date has passed). Read-only: records are read from disk on every call and
+each memory's git history is kept in memory until its HEAD commit changes. It never migrates a memory, takes the
+write lock or writes telemetry. A project that cannot be read is reported with its reason instead of looking empty.
+For a task in review it shows since when it waits, from the memory's git history; without a usable history it says
+"no data"."""
 from __future__ import annotations
 
 import datetime as _dt
@@ -10,7 +11,7 @@ import json
 from pathlib import Path
 from typing import NamedTuple
 
-from ratifact import catalogo, config, esquema, flujo_historial, registros
+from ratifact import catalogo, config, esquema, panel_historial, registros
 from ratifact.plurales import contar
 
 SIN_DATO = "no data"
@@ -123,18 +124,18 @@ def _leer_proyecto(nombre: str, prefijos: tuple[str, ...]) -> tuple[Path | None,
 def desde_estado(mem: Path, tareas: list[catalogo.Registro]) -> dict[str, _dt.date | None]:
     """For each task: the day its current status stretch started in the memory's git history (consecutive
     revisions that keep the status count from the first one), or None when the history cannot tell (no git,
-    unreadable history, or its last status differs from the one in the file)."""
+    unreadable history, or its last status differs from the one in the file). Shares the process history cache."""
+    if not tareas:
+        return {}
     try:
-        historia = flujo_historial._historial_git(mem)
-        if historia is None:
-            return {r.id: None for r in tareas}
-        revisiones = {r.id: historia.get(r.ruta.split("/", 1)[1], []) for r in tareas}
-        blobs = flujo_historial._leer_blobs(mem, {sha for revs in revisiones.values() for _, sha in revs}) or {}
+        res = panel_historial.leer_historial(mem)
     except Exception:       # an unreadable history is "no data", never an error on the page
+        return {r.id: None for r in tareas}
+    if res.historial is None:
         return {r.id: None for r in tareas}
     salida: dict[str, _dt.date | None] = {}
     for r in tareas:
-        estados = flujo_historial._linea_estados(revisiones[r.id], blobs)
+        estados = res.historial.estados.get(r.ruta.split("/", 1)[1], ())
         salida[r.id] = estados[-1][0].astimezone().date() if estados and estados[-1][1] == r.estado else None
     return salida
 

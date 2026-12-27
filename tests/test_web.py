@@ -17,7 +17,8 @@ from pathlib import Path
 import pytest
 
 from ratifact import (cli, panel_barra, panel_busqueda, panel_datos, panel_docs, panel_estilos, panel_ficha,
-                      panel_html, panel_html_base, panel_html_inicio, panel_html_resumen, panel_resumen, panel_servidor, panel_tareas, recorrido)
+                      panel_flujo, panel_historial, panel_html, panel_html_base, panel_html_flujo, panel_html_inicio,
+                      panel_html_resumen, panel_resumen, panel_servidor, panel_tareas, recorrido)
 from ratifact.panel_datos import Fila
 from web_comun import (AVISOS_ESPERADOS, CSP, _agregar_proyecto, _commit, _foto, _inactivas, _memoria_v2,  # noqa: F401
                        _pedir, _registro, con_problemas, hoy, puerto, sano)
@@ -209,7 +210,7 @@ def test_texto_de_registros_y_config_se_escapa(sano, entorno, puerto):
     assert "<script" not in cuerpo and "<b>" not in cuerpo
 
 
-@pytest.mark.parametrize("ruta", ["/", "/tasks", "/tasks?project=sano"])
+@pytest.mark.parametrize("ruta", ["/", "/tasks", "/tasks?project=sano", "/flow", "/flow?days=7"])
 def test_pagina_sin_javascript_ni_recursos_de_red(sano, puerto, ruta):
     cuerpo = _pedir(puerto, ruta=ruta)[2]
     assert not re.search(r"<script|<link|<img|<iframe|\bsrc=|\bhref=(?!\"/(?!/))|https?://|@import|url\(|\bon\w+=",
@@ -303,7 +304,8 @@ def test_puerto_invalido(valor, capsys):
 
 @pytest.mark.parametrize("modulo", [panel_datos, panel_ficha, panel_docs, panel_busqueda, panel_html,
                                     panel_servidor, recorrido, panel_html_base, panel_html_inicio, panel_estilos,
-                                    panel_barra, panel_html_resumen, panel_resumen, panel_tareas])
+                                    panel_barra, panel_html_resumen, panel_resumen, panel_tareas, panel_flujo,
+                                    panel_html_flujo, panel_historial])
 def test_modulos_nuevos_no_superan_300_lineas(modulo):
     assert len(Path(modulo.__file__).read_text(encoding="utf-8").splitlines()) <= 300
 
@@ -313,7 +315,9 @@ def test_modulos_nuevos_no_superan_300_lineas(modulo):
                                           ("test_web_docs.py", 300), ("test_web_busqueda.py", 300),
                                           ("test_web_docs_seguridad.py", 300),
                                           ("test_web_resumen.py", 300), ("test_web_tareas.py", 300), ("test_web_barra.py", 300),
-                                          ("test_web_tema.py", 300), ("test_web_diseno.py", 300)])
+                                          ("test_web_tema.py", 300), ("test_web_diseno.py", 300),
+                                          ("test_web_flujo.py", 499), ("test_web_flujo_errores.py", 499),
+                                          ("test_web_historial.py", 499)])
 def test_archivos_de_prueba_del_panel_acotados(archivo, tope):
     assert len((Path(__file__).parent / archivo).read_text(encoding="utf-8").splitlines()) <= tope
 
