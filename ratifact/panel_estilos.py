@@ -72,6 +72,13 @@ button { background: var(--barra); cursor: pointer; }
 .periodos a { padding: .25rem .6rem; border-radius: .3rem; border: 1px solid var(--linea); text-decoration: none; }
 .periodos a:hover { text-decoration: underline; }
 .periodos a[aria-current] { border-color: var(--sec); }
+.flujo-resumen { background: var(--tarjeta); border: 1px solid var(--linea); border-radius: .5rem;
+                 padding: .35rem .75rem; margin: .75rem 0 1.25rem; }
+.flujo-resumen table { font-size: .9375rem; line-height: 1.3; }
+.flujo-resumen th, .flujo-resumen td { padding: .26rem .5rem; min-width: 0; }
+.flujo-resumen tr:last-child td { border-bottom: 0; }
+.flujo-resumen .noleido { padding: 0; }
+.flujo-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .flujo-proyecto { background: var(--tarjeta); border: 1px solid var(--linea); border-radius: .5rem;
                   padding: .85rem 1rem; margin: 1rem 0; min-width: 0; }
 .flujo-proyecto h2 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
@@ -97,5 +104,8 @@ button { background: var(--barra); cursor: pointer; }
             padding: 0; border: 0; min-width: 0; }
   .flujo-etq { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal;
                color: var(--sec); }
+  .flujo-resumen td { padding: .1rem 0; white-space: normal; }
+  .flujo-resumen th { padding: 0; }
+  .flujo-resumen td:first-child { font-weight: 600; }
 }
 """

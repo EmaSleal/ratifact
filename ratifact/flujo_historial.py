@@ -228,7 +228,7 @@ def _historial_git(mem: Path) -> HistorialGit | None:
     return _parsear_log(r.stdout)
 
 
-def _leer_blobs(mem: Path, shas: set[str]) -> dict[str, bytes]:
+def _leer_blobs(mem: Path, shas: set[str], *, estricto: bool = True) -> dict[str, bytes]:
     """Batch-read git blob contents with a single `git cat-file --batch` call; raises ErrorHistorial on failure."""
     if not shas:
         return {}
@@ -243,14 +243,16 @@ def _leer_blobs(mem: Path, shas: set[str]) -> dict[str, bytes]:
             raise ErrorHistorial(SALIDA_INVALIDA)
         enc, pos = out[pos:nl].decode("ascii", "replace").split(), nl + 1
         if len(enc) == 2 and enc[1] == "missing":
-            raise ErrorHistorial(FALLO_CAT_FILE)
+            if estricto:
+                raise ErrorHistorial(FALLO_CAT_FILE)
+            continue
         if len(enc) != 3 or enc[1] != "blob" or not enc[2].isdigit():
             raise ErrorHistorial(SALIDA_INVALIDA)
         tam = int(enc[2])
         if pos + tam >= total or out[pos + tam:pos + tam + 1] != b"\n":
             raise ErrorHistorial(SALIDA_INVALIDA)
         contenidos[enc[0]], pos = out[pos:pos + tam], pos + tam + 1
-    if not shas.issubset(contenidos):
+    if estricto and not shas.issubset(contenidos):
         raise ErrorHistorial(FALLO_CAT_FILE)
     return contenidos
 
@@ -289,7 +291,7 @@ def leer_flujo(mem: Path) -> LecturaFlujo:
         return LecturaFlujo(FALLO_GIT, tuple(TareaLeida(m, None, []) for _, m in actuales))
     revisiones = [historia.get(rel, []) for rel, _ in actuales]
     try:
-        blobs = _leer_blobs(mem, {sha for revs in revisiones for _, sha in revs})
+        blobs = _leer_blobs(mem, {sha for revs in revisiones for _, sha in revs}, estricto=False)
     except ErrorHistorial:
         estado, blobs = FALLO_GIT, {}
     return LecturaFlujo(estado, tuple(TareaLeida(m, revs, _linea_estados(revs, blobs))

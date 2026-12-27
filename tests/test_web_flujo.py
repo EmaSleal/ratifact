@@ -25,8 +25,9 @@ def _limpiar():
 
 
 def _bloque(cuerpo: str, proyecto: str) -> str:
-    m = re.search(rf'<section class="flujo-proyecto">\n<h2><a href="/p/[^"]*">{re.escape(proyecto)}</a>.*?</section>',
-                  cuerpo, re.S)
+    m = re.search(
+        rf'<section class="flujo-proyecto" id="[^"]+">\n<h2><a href="/p/[^"]*">{re.escape(proyecto)}</a>.*?</section>',
+        cuerpo, re.S)
     assert m, f"missing block for {proyecto}"
     return m.group(0)
 

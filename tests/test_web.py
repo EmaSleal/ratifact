@@ -213,8 +213,9 @@ def test_texto_de_registros_y_config_se_escapa(sano, entorno, puerto):
 @pytest.mark.parametrize("ruta", ["/", "/tasks", "/tasks?project=sano", "/flow", "/flow?days=7"])
 def test_pagina_sin_javascript_ni_recursos_de_red(sano, puerto, ruta):
     cuerpo = _pedir(puerto, ruta=ruta)[2]
-    assert not re.search(r"<script|<link|<img|<iframe|\bsrc=|\bhref=(?!\"/(?!/))|https?://|@import|url\(|\bon\w+=",
-                         cuerpo)
+    assert not re.search(
+        r"<script|<link|<img|<iframe|\bsrc=|\bhref=(?!\"(?:/(?!/)|#[a-z0-9-]+\"))|https?://|@import|url\(|\bon\w+=",
+        cuerpo)
 
 
 # ───────────────────────── read-only ─────────────────────────
@@ -317,7 +318,8 @@ def test_modulos_nuevos_no_superan_300_lineas(modulo):
                                           ("test_web_resumen.py", 300), ("test_web_tareas.py", 300), ("test_web_barra.py", 300),
                                           ("test_web_tema.py", 300), ("test_web_diseno.py", 300),
                                           ("test_web_flujo.py", 499), ("test_web_flujo_errores.py", 499),
-                                          ("test_web_historial.py", 499)])
+                                          ("test_web_flujo_resumen.py", 499), ("test_web_historial.py", 499),
+                                          ("test_informe_flujo_danado.py", 499)])
 def test_archivos_de_prueba_del_panel_acotados(archivo, tope):
     assert len((Path(__file__).parent / archivo).read_text(encoding="utf-8").splitlines()) <= tope
 

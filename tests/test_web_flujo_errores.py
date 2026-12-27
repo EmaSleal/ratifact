@@ -30,8 +30,9 @@ def _sano_con_flujo(entorno, monkeypatch, nombre: str = "bueno") -> Path:
 
 
 def _bloque(cuerpo: str, proyecto: str) -> str:
-    m = re.search(rf'<section class="flujo-proyecto">\n<h2><a href="/p/[^"]*">{re.escape(proyecto)}</a>.*?</section>',
-                  cuerpo, re.S)
+    m = re.search(
+        rf'<section class="flujo-proyecto" id="[^"]+">\n<h2><a href="/p/[^"]*">{re.escape(proyecto)}</a>.*?</section>',
+        cuerpo, re.S)
     assert m, f"missing block for {proyecto}"
     return m.group(0)
 
@@ -209,4 +210,7 @@ def test_leer_flujo_no_lanza_con_git_ausente_salida_mala_o_blob_faltante(entorno
             return subprocess.CompletedProcess(cmd, 0, f"{shas[0]} missing\n".encode("ascii"), b"")
         return real(cmd, *a, **k)
     monkeypatch.setattr(subprocess, "run", falta_blob)
-    assert flujo_historial.leer_flujo(mem).estado == flujo_historial.FALLO_GIT
+    # `ratifact report` tolerates a missing blob (skipping only that blob), while `/flow` marks it unread.
+    assert flujo_historial.leer_flujo(mem).estado == flujo_historial.LEIDO
+    res = panel_historial.leer_historial(mem)
+    assert res.historial is None and res.estado == flujo_historial.FALLO_CAT_FILE
