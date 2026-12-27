@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ratifact import informe_flujo, panel_datos
+from ratifact import flujo_historial, panel_datos
 from ratifact.panel_datos import Fila
 from web_comun import _agregar_proyecto, _commit, _memoria_v2, _pedir, _registro, hoy, puerto, sano  # noqa: F401
 
@@ -83,14 +83,14 @@ def test_lectura_del_historial_que_falla_no_data(sano, hoy, monkeypatch, error):
 
     def falla(*a, **k):
         raise error("x")
-    monkeypatch.setattr(informe_flujo, "_historial_git", falla)
+    monkeypatch.setattr(flujo_historial, "_historial_git", falla)
     assert _fila_t005(hoy).fecha == "no data"
 
 
 def test_historial_solo_se_consulta_con_tareas_en_review(sano, hoy, monkeypatch):
     (sano / "tasks" / "T-001-revision.md").unlink()
     llamadas = []
-    monkeypatch.setattr(informe_flujo, "_historial_git", lambda mem: llamadas.append(mem))
+    monkeypatch.setattr(flujo_historial, "_historial_git", lambda mem: llamadas.append(mem))
     panel_datos.bandeja(hoy)
     assert llamadas == []
 

@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import NamedTuple
 
-from ratifact import config, informe_flujo
+from ratifact import config, flujo_historial
 from ratifact.panel_datos import SIN_DATO, Lectura, leer_todo, texto_desde
 from ratifact.registros import _clave_id, _normalizar_id
 
@@ -66,7 +66,7 @@ def _ultimo_cambio(nombre: str) -> tuple[_dt.datetime, str] | None:
         if r.returncode != 0 or not r.stdout.strip():
             return None
         fecha, _, asunto = r.stdout.decode("utf-8", "replace").rstrip("\n").partition("\t")
-        return informe_flujo._parse_iso(fecha), asunto
+        return flujo_historial._parse_iso(fecha), asunto
     except Exception:       # git missing, damaged or slow: "no data", never an error on the page
         return None
 
