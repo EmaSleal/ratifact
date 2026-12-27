@@ -18,7 +18,8 @@ from ratifact.integraciones.registro import _parsear_integraciones
 from ratifact.plantillas import PLANTILLA_AGENTES
 from ratifact.proyectos_aux import (_actualizar_opciones_repo, _actualizar_pruebas, _detectar_pruebas,
                                     _detectar_pruebas_proyecto, _instrucciones, _linea_pruebas, _validar_ruta_proyecto,
-                                    aplicar_premortem, pregunta_premortem, validar_premortem)
+                                    aplicar_premortem, nota_premortem, pregunta_premortem,
+                                    validar_premortem)
 from ratifact.registros import _commit, _escribir_atomico, _regenerar_vistas
 from ratifact.vocabulario import CARPETAS_V1
 
@@ -236,6 +237,7 @@ def update_project(name: str, path: str = "", tests: str = "", repo: str = "", r
         if politica:
             cambios.append(_delegacion.aplicar_proyecto(proyectos[nombre], politica))
 
+        nota = nota_premortem(nombre, proyectos[nombre], premortem_v)
         if premortem_v:
             cambios.append(aplicar_premortem(proyectos[nombre], premortem_v))
 
@@ -244,5 +246,5 @@ def update_project(name: str, path: str = "", tests: str = "", repo: str = "", r
         if quiere_pruebas:
             mensaje += ("\n\nUpdated block for CLAUDE.md/AGENTS.md (replaces the previous one):\n\n"
                         f"```\n{PLANTILLA_AGENTES.format(proyecto=nombre)}{_linea_pruebas(nombre)}\n```")
-        return mensaje
+        return mensaje + nota
     return _ejecutar(f)

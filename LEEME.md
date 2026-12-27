@@ -135,9 +135,11 @@ y agrega a las notas de la tarea la línea `Pre-mortem: yes (lessons: …)`. Est
 `create_task` no lo exige ni lo comprueba.
 
 `register_project` acepta `premortem="on"` u `"off"`; si no se indica, la respuesta pide al agente que le pregunte a
-usted. Para activarlo en un proyecto existente, pida `update_project("<nombre>", premortem="on")` y después
+usted. Si acepta en ese momento, pegue también las instrucciones nuevas para Claude: las entregadas al registrar no lo
+incluyen. Para activarlo en un proyecto existente, pida `update_project("<nombre>", premortem="on")` y después
 `project_instructions("<nombre>")`: vuelva a pegar las instrucciones del proyecto en Claude y agregue la sección del
 pre-mortem, que va aparte del bloque, en los archivos CLAUDE.md/AGENTS.md que quiera. ratifact no edita esos archivos.
+Al apagarlo, el texto que ya pegó no se quita solo.
 `ratifact doctor` muestra la opción cuando está definida.
 
 ### Modelos por rol (`settings.json`)

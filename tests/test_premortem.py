@@ -11,6 +11,8 @@ import pytest
 from conftest import crear_repo
 from test_install import casa, instalar, maquina, paquete  # noqa: F401  (fixtures)
 
+# Respuestas de update_project de la 1.2.0, en orden, obtenidas ejecutando `main` sobre los mismos dos proyectos.
+ACTUALIZACIONES = json.loads(Path(__file__).with_name("actualizaciones_1_2_0.json").read_text(encoding="utf-8"))
 # project_instructions de la 1.2.0, obtenido ejecutando `main` (demo: un repo; varios: repos api/ y web/).
 FIJO = json.loads(Path(__file__).with_name("instrucciones_1_2_0.json").read_text(encoding="utf-8"))
 
@@ -43,10 +45,21 @@ def pregunta(nombre: str) -> str:
     return (f"Pre-mortem: not set for `{nombre}` (so it is off). Ask the user whether they want it; do not decide "
             "for them. It is a short planning step before `create_task`: name what could bring the task back with "
             "corrections and turn each cause into an acceptance criterion or an out-of-scope item.\n"
-            f'- If they accept: call update_project("{nombre}", premortem="on"), then add the pre-mortem section '
-            f'returned by project_instructions("{nombre}") to the files the user indicates (ratifact does not edit '
-            "them).\n"
+            f'- If they accept: call update_project("{nombre}", premortem="on"). Then do both: give the user the new '
+            f'Claude project instructions returned by project_instructions("{nombre}") to paste again (the ones above '
+            "were delivered without the pre-mortem), and add the pre-mortem section it returns to the files the user "
+            "indicates (ratifact does not edit them).\n"
             f'- If they decline: call update_project("{nombre}", premortem="off").')
+
+
+def nota_on(nombre: str) -> str:
+    return (f'\n\nPre-mortem: now call project_instructions("{nombre}"), have the user paste the Claude project '
+            "instructions again, and add the pre-mortem section to the CLAUDE.md/AGENTS.md files they want "
+            "(ratifact does not edit those files).")
+
+
+NOTA_QUITADO = ("\n\nPre-mortem: it was on; the texts already pasted into Claude and into CLAUDE.md/AGENTS.md are not "
+                "removed automatically.")
 
 
 def con_premortem(salida: str) -> str:
@@ -148,20 +161,54 @@ def test_recuperar_la_memoria_no_pregunta_y_respeta_lo_guardado(srv, entorno):
 
 # ───────────────────────── update_project ─────────────────────────
 
-def test_actualizar_on_off_inherit(srv, entorno):
+@pytest.mark.parametrize("previo", [None, "off", "on"])
+def test_activar_dice_como_colocar_los_textos(srv, entorno, previo):
+    registrar(srv, entorno, **({"premortem": previo} if previo else {}))
+    salida = srv.update_project(name="demo", premortem="on")
+    assert salida == "'demo' updated:\n- premortem: on" + nota_on("demo")
+    assert entrada(entorno, "demo")["premortem"] == "on"
+
+
+@pytest.mark.parametrize("valor", ["off", "inherit"])
+@pytest.mark.parametrize("previo, nota", [("on", NOTA_QUITADO), ("off", ""), (None, ""), ("ON", "")])
+def test_quitar_avisa_solo_si_estaba_en_on(srv, entorno, previo, nota, valor):
     registrar(srv, entorno)
-    for valor in ("on", "off"):
-        assert srv.update_project(name="demo", premortem=valor) == f"'demo' updated:\n- premortem: {valor}"
-        assert entrada(entorno, "demo")["premortem"] == valor
-    assert srv.update_project(name="demo", premortem="inherit") == "'demo' updated:\n- premortem: inherit"
-    assert "premortem" not in entrada(entorno, "demo")
+    if previo:
+        datos = json.loads(config(entorno).read_text())
+        datos["demo"]["premortem"] = previo          # "ON" escrito a mano no estaba activo
+        config(entorno).write_text(json.dumps(datos))
+    assert srv.update_project(name="demo", premortem=valor) == f"'demo' updated:\n- premortem: {valor}{nota}"
+    assert entrada(entorno, "demo").get("premortem") == (None if valor == "inherit" else "off")
+
+
+@pytest.mark.parametrize("otra", [{"delegation": "off"}, {"tests": "pytest -q"}])
+def test_la_nota_va_al_final_y_no_altera_el_resto(srv, entorno, otra):
+    registrar(srv, entorno)
+    cambio = ACTUALIZACIONES["demo"][0 if "tests" in otra else 1][1]
+    cabeza, _, bloque = cambio.partition("\n\n")
+    bloque = f"\n\n{bloque}" if bloque else ""
+    for valor, nota in (("on", nota_on("demo")), ("off", NOTA_QUITADO)):
+        assert (srv.update_project(name="demo", premortem=valor, **otra)
+                == f"{cabeza}\n- premortem: {valor}{bloque}{nota}")
 
 
 def test_actualizar_varios_repositorios(srv, entorno):
     registrar_varios(srv, entorno)
-    assert srv.update_project(name="varios", premortem="on") == "'varios' updated:\n- premortem: on"
+    assert srv.update_project(name="varios", premortem="on") == "'varios' updated:\n- premortem: on" + nota_on("varios")
     assert entrada(entorno, "varios")["premortem"] == "on"
     assert srv.project_instructions("varios") == con_premortem(FIJO["varios"])
+    assert (srv.update_project(name="varios", premortem="inherit")
+            == "'varios' updated:\n- premortem: inherit" + NOTA_QUITADO)
+
+
+@pytest.mark.parametrize("valor", [None, "on"])
+def test_actualizar_sin_premortem_responde_como_1_2_0(srv, entorno, valor):
+    opcion = {"premortem": valor} if valor else {}
+    registrar(srv, entorno, **opcion)
+    registrar_varios(srv, entorno, **opcion)
+    for nombre, pasos in ACTUALIZACIONES.items():
+        for argumentos, esperado in pasos:
+            assert srv.update_project(name=nombre, **argumentos) == esperado
 
 
 @pytest.mark.parametrize("valor", ["yes", "true", "1"])

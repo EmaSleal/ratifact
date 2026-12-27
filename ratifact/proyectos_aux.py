@@ -36,10 +36,23 @@ def pregunta_premortem(proyecto: str) -> str:
     return (f"Pre-mortem: not set for `{proyecto}` (so it is off). Ask the user whether they want it; do not decide "
             "for them. It is a short planning step before `create_task`: name what could bring the task back with "
             "corrections and turn each cause into an acceptance criterion or an out-of-scope item.\n"
-            f'- If they accept: call update_project("{proyecto}", premortem="on"), then add the pre-mortem section '
-            f'returned by project_instructions("{proyecto}") to the files the user indicates (ratifact does not edit '
-            "them).\n"
+            f'- If they accept: call update_project("{proyecto}", premortem="on"). Then do both: give the user the new '
+            f'Claude project instructions returned by project_instructions("{proyecto}") to paste again (the ones above '
+            "were delivered without the pre-mortem), and add the pre-mortem section it returns to the files the user "
+            "indicates (ratifact does not edit them).\n"
             f'- If they decline: call update_project("{proyecto}", premortem="off").')
+
+
+def nota_premortem(proyecto: str, entrada: dict, valor: str) -> str:
+    """Cierre de la respuesta de update_project; llamar antes de aplicar_premortem. Vacío si no hay nada que hacer."""
+    if valor == "on":
+        return (f'\n\nPre-mortem: now call project_instructions("{proyecto}"), have the user paste the Claude project '
+                "instructions again, and add the pre-mortem section to the CLAUDE.md/AGENTS.md files they want "
+                "(ratifact does not edit those files).")
+    if valor and entrada.get(CLAVE_PREMORTEM) == "on":
+        return ("\n\nPre-mortem: it was on; the texts already pasted into Claude and into CLAUDE.md/AGENTS.md are not "
+                "removed automatically.")
+    return ""
 
 
 def _detectar_pruebas(ruta: Path) -> str:

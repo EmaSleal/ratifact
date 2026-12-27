@@ -89,10 +89,12 @@ turns each cause into an acceptance criterion or an out-of-scope item, and adds 
 `Pre-mortem: yes (lessons: …)` to the task notes. It is **off by default** and it is only text: `create_task` neither
 requires nor checks it.
 
-`register_project` accepts `premortem="on"` or `"off"`; without it, the response asks the agent to ask you. To turn it
-on in an existing project, ask for `update_project("my-app", premortem="on")` (`"off"` turns it off, `"inherit"`
+`register_project` accepts `premortem="on"` or `"off"`; without it, the response asks the agent to ask you. If you
+accept then, paste the new Claude project instructions too: the ones returned at registration do not include it. To turn
+it on in an existing project, ask for `update_project("my-app", premortem="on")` (`"off"` turns it off, `"inherit"`
 removes the setting), then `project_instructions("my-app")`: paste the Claude project instructions again and add the
 separate pre-mortem section to the `CLAUDE.md`/`AGENTS.md` files you want. ratifact does not edit those files.
+Turning it off does not remove the text you already pasted.
 `ratifact doctor` shows the setting when it is defined.
 
 ## /run-task
