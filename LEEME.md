@@ -105,6 +105,10 @@ editarlo a mano; reemplaza a la antigua `configurar_pruebas` (eliminada). Indiqu
   `redetect=True`.
 - `tests`: comando con que `/run-task` verifica el trabajo. En proyectos de varios repositorios, `repo`
   indica a cuál se aplica.
+- `repo`: repositorio en proyectos de varios repositorios. Solo se admite solo (vuelve a detectar el comando de pruebas
+  de ese repositorio) o con opciones por repositorio (`tests`, `redetect`, `main_branch`, `size_baseline`); combinarlo
+  con cualquier opción de todo el proyecto (`path`, `integrations`, `models`, `delegation`, `premortem`) devuelve un
+  error y no modifica nada.
 - `redetect=True`: vuelve a detectar el comando a partir de los archivos del proyecto, en vez de darlo con
   `tests` (ambos a la vez son incompatibles). En un proyecto de un solo repositorio redetecta el comando
   completo; en uno de varios repositorios redetecta todos, o solo `repo` si se indica. Es la forma de

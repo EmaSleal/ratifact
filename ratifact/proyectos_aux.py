@@ -22,6 +22,35 @@ def validar_premortem(valor: str, heredar: bool = False) -> str:
     return v
 
 
+def validar_repo_con_opciones(repo: str, *, path: str = "", integrations: str = "", models: str = "",
+                              delegation: str = "", premortem: str = "", tests: str = "",
+                              redetect: bool = False, main_branch: str = "", size_baseline: str = "") -> None:
+    """Rechaza `repo` junto con opciones de todo el proyecto, sin tocar la configuración."""
+    if not repo.strip():
+        return
+    globales = [nombre for nombre, valor in (
+        ("path", path), ("integrations", integrations), ("models", models),
+        ("delegation", delegation), ("premortem", premortem),
+    ) if valor.strip()]
+    if not globales:
+        return
+    por_repo = [nombre for nombre, activo in (
+        ("tests", bool(tests.strip())), ("redetect", bool(redetect)),
+        ("main_branch", bool(main_branch.strip())), ("size_baseline", bool(size_baseline.strip())),
+    ) if activo]
+    lista_glob = ", ".join(f"`{o}`" for o in globales)
+    verbo = "it applies" if len(globales) == 1 else "they apply"
+    if por_repo:
+        lista_repo = ", ".join(f"`{o}`" for o in por_repo)
+        raise ErrorMemoria(
+            f"`repo` cannot be used with {lista_glob}: {verbo} to the whole project. "
+            f"Make two calls: one with `repo` and {lista_repo}; another without `repo` with {lista_glob}."
+        )
+    raise ErrorMemoria(
+        f"`repo` cannot be used with {lista_glob}: {verbo} to the whole project. Repeat the call without `repo`."
+    )
+
+
 def aplicar_premortem(entrada: dict, valor: str) -> str:
     """Guarda (o quita, con inherit) la opción en la entrada de projects.json; devuelve el cambio."""
     if valor == _linea_base.HEREDAR:
