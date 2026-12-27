@@ -6,7 +6,53 @@ from pathlib import Path
 
 from ratifact import linea_base as _linea_base
 from ratifact.config import BASE_PROYECTOS, ErrorMemoria, _clave_escritura, _es_repo, _proyectos, _repos, _repos_de, _valor
-from ratifact.plantillas import PLANTILLA_AGENTES, PLANTILLA_INSTRUCCIONES
+from ratifact.plantillas import (PLANTILLA_AGENTES, PLANTILLA_INSTRUCCIONES, PREMORTEM_AGENTES,
+                                 PREMORTEM_INSTRUCCIONES)
+
+CLAVE_PREMORTEM = "premortem"
+_REGLA_CREATE_TASK = "When we agree on a code change"   # línea de PLANTILLA_INSTRUCCIONES
+
+
+def validar_premortem(valor: str, heredar: bool = False) -> str:
+    """`premortem` de register_project (on | off) y update_project (además inherit, que quita la opción)."""
+    v = (valor or "").strip().lower()
+    validos = ("on", "off", _linea_base.HEREDAR) if heredar else ("on", "off")
+    if v not in validos:
+        raise ErrorMemoria(f"Invalid `{CLAVE_PREMORTEM}` {v!r}: use {', '.join(validos)}.")
+    return v
+
+
+def aplicar_premortem(entrada: dict, valor: str) -> str:
+    """Guarda (o quita, con inherit) la opción en la entrada de projects.json; devuelve el cambio."""
+    if valor == _linea_base.HEREDAR:
+        entrada.pop(CLAVE_PREMORTEM, None)
+    else:
+        entrada[CLAVE_PREMORTEM] = valor
+    return f"{CLAVE_PREMORTEM}: {valor}"
+
+
+def pregunta_premortem(proyecto: str) -> str:
+    """Indicación para el agente, solo al registrar sin `premortem`."""
+    return (f"Pre-mortem: not set for `{proyecto}` (so it is off). Ask the user whether they want it; do not decide "
+            "for them. It is a short planning step before `create_task`: name what could bring the task back with "
+            "corrections and turn each cause into an acceptance criterion or an out-of-scope item.\n"
+            f'- If they accept: call update_project("{proyecto}", premortem="on"). Then do both: give the user the new '
+            f'Claude project instructions returned by project_instructions("{proyecto}") to paste again (the ones above '
+            "were delivered without the pre-mortem), and add the pre-mortem section it returns to the files the user "
+            "indicates (ratifact does not edit them).\n"
+            f'- If they decline: call update_project("{proyecto}", premortem="off").')
+
+
+def nota_premortem(proyecto: str, entrada: dict, valor: str) -> str:
+    """Cierre de la respuesta de update_project; llamar antes de aplicar_premortem. Vacío si no hay nada que hacer."""
+    if valor == "on":
+        return (f'\n\nPre-mortem: now call project_instructions("{proyecto}"), have the user paste the Claude project '
+                "instructions again, and add the pre-mortem section to the CLAUDE.md/AGENTS.md files they want "
+                "(ratifact does not edit those files).")
+    if valor and entrada.get(CLAVE_PREMORTEM) == "on":
+        return ("\n\nPre-mortem: it was on; the texts already pasted into Claude and into CLAUDE.md/AGENTS.md are not "
+                "removed automatically.")
+    return ""
 
 
 def _detectar_pruebas(ruta: Path) -> str:
@@ -53,13 +99,19 @@ def _linea_pruebas(proyecto: str) -> str:
 
 
 def _instrucciones(proyecto: str) -> str:
+    claude, seccion = PLANTILLA_INSTRUCCIONES.format(proyecto=proyecto), ""
+    if _proyectos().get(proyecto, {}).get(CLAVE_PREMORTEM) == "on":     # solo "on" activa; sin definir = off
+        claude = claude.replace(_REGLA_CREATE_TASK, f"\n{PREMORTEM_INSTRUCCIONES}\n\n{_REGLA_CREATE_TASK}")
+        seccion = ("Pre-mortem: add this section to the same CLAUDE.md/AGENTS.md files, apart from the block "
+                   f"above:\n\n```\n{PREMORTEM_AGENTES}\n```\n\n")
     return (f"Instructions for project `{proyecto}`.\n\n"
             "1) Paste this into the Claude project instructions (Claude Desktop / claude.ai):\n\n"
-            f"```\n{PLANTILLA_INSTRUCCIONES.format(proyecto=proyecto)}\n```\n\n"
+            f"```\n{claude}\n```\n\n"
             "2) Add this to the repository's CLAUDE.md (Claude Code) and AGENTS.md (Pi, Codex)"
             + (" — in a multi-repo project, in the root folder AND in each repo (Codex only reads AGENTS.md from the "
                "git repo root downwards)" if _repos(proyecto) else "") + ":\n\n"
             f"```\n{PLANTILLA_AGENTES.format(proyecto=proyecto)}{_linea_pruebas(proyecto)}\n```\n\n"
+            f"{seccion}"
             "3) Once per machine, so that the clients run the `ratifact` server and `/run-task` exists in every "
             "project (Claude Desktop, Claude Code, Pi and Codex), run in a terminal:\n\n"
             "```\nratifact install          # shows the plan\nratifact install --apply  # does it, with backups\n```\n"

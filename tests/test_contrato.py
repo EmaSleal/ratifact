@@ -115,13 +115,13 @@ def test_mapeo_de_nombres_completo_y_herramientas_nuevas():
 
 # Parámetros nuevos agregados después de la instantánea v0 (ya en inglés, sin nombre v0 que traducir).
 POSTERIORES_A_V0 = {
-    "actualizar_proyecto": {"models", "delegation", "main_branch", "size_baseline"},
+    "actualizar_proyecto": {"models", "delegation", "main_branch", "size_baseline", "premortem"},
     "registrar_pendiente": {"kind", "next"},
-    "registrar_proyecto": {"main_branch", "size_baseline"},
+    "registrar_proyecto": {"main_branch", "size_baseline", "premortem"},
     "registrar_tarea": {"delegation", "objective"},
     "registrar_decision": {"supersedes"},
     "listar_documentos": {"include_closed"},
-}  # T-014, T-015, T-035, T-037, T-041, T-046
+}  # T-014, T-015, T-035, T-037, T-041, T-046, T-061
 
 # Herramientas que 1.1 retiró del contrato, sin alias (sus capacidades pasaron a read_document, accept_decision,
 # list_documents y register_project).
@@ -148,12 +148,13 @@ def test_ningun_nombre_ni_parametro_en_espanol_queda_expuesto():
 
 # T-021 (ADR-043): las descripciones se reescribieron sin identificadores ADR; todo lo demás debe ser idéntico a la
 # versión anterior. T-046 (1.1) lo recalculó: 27 herramientas, `supersedes`, `include_closed` e `id` como lista.
+# T-061 lo recalculó: `premortem` en register_project y update_project.
 # SHA-256 del contrato SIN descripciones, calculado con `sin_descripciones` y `serializar`:
 #   git show main:tests/contrato_herramientas.json | python -c "import json,sys,hashlib; \
 #     from tests.test_contrato import sin_descripciones, serializar; \
 #     print(hashlib.sha256(serializar(sin_descripciones(json.load(sys.stdin))).encode()).hexdigest())"
 # (no depende de git al correr la prueba).
-SHA256_CONTRATO_MAIN_SIN_DESCRIPCIONES = "df7d1b0c6dd3d3b9f81848f6534f83a201c255c9873f8cbbac0b61085c290c54"
+SHA256_CONTRATO_MAIN_SIN_DESCRIPCIONES = "c7b39fa25bef43ae6c3e6acadb4445ca83a2b9b279c8a590bcfe4307fa7318f0"
 
 
 def sin_descripciones(valor):

@@ -1,0 +1,37 @@
+{
+  "demo": [
+    [
+      {
+        "tests": "pytest -q"
+      },
+      "'demo' updated:\n- tests `pytest -q`\n\nUpdated block for CLAUDE.md/AGENTS.md (replaces the previous one):\n\n```\n## Project memory (read first)\nThis repository uses the `ratifact` MCP server with project `demo`. Before working, call\n`get_context(\"demo\")`. Only **accepted** decisions are rules; proposals are not implemented without the\nuser's confirmation. Code tasks run with `/run-task T-NNN` (in Codex: `$run-task T-NNN`).\nDecisions, pending items and tasks live in `ratifact`; on a contradiction with another memory, the\naccepted decision wins.\nA worker delegated by `/run-task` does not call `get_context` or `read_document` on the task: its brief is its context.\nTest command (from the repository root): `pytest -q`\n```"
+    ],
+    [
+      {
+        "delegation": "off"
+      },
+      "'demo' updated:\n- delegation: off"
+    ],
+    [
+      {
+        "integrations": "codegraph=off"
+      },
+      "'demo' updated:\n- integrations: codegraph=off"
+    ]
+  ],
+  "varios": [
+    [
+      {
+        "tests": "pytest",
+        "repo": "api"
+      },
+      "'varios' updated:\n- tests `api/`: `pytest`\n\nUpdated block for CLAUDE.md/AGENTS.md (replaces the previous one):\n\n```\n## Project memory (read first)\nThis repository uses the `ratifact` MCP server with project `varios`. Before working, call\n`get_context(\"varios\")`. Only **accepted** decisions are rules; proposals are not implemented without the\nuser's confirmation. Code tasks run with `/run-task T-NNN` (in Codex: `$run-task T-NNN`).\nDecisions, pending items and tasks live in `ratifact`; on a contradiction with another memory, the\naccepted decision wins.\nA worker delegated by `/run-task` does not call `get_context` or `read_document` on the task: its brief is its context.\nTest commands per repository:\n- `api/`: `pytest`\n- `web/`: `go test ./...`\n```"
+    ],
+    [
+      {
+        "delegation": "off"
+      },
+      "'varios' updated:\n- delegation: off"
+    ]
+  ]
+}
