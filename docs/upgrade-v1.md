@@ -391,10 +391,13 @@ Follow these steps in order:
 1. **Upgrade the package**: run `uv tool upgrade ratifact` (from PyPI) or
    `uv tool install --reinstall <path to the clone>` (from a local checkout).
 2. **Close every client** (Claude Desktop, Claude Code, Codex, Pi).
-3. **Run `ratifact install --apply`** (from the upgraded installation): it repairs the `/run-task` links if the upgrade
-   moved the package (for example, to another Python version) and checks the MCP client configuration, without touching
-   or migrating memories. If everything is already in place it says so and changes nothing.
-4. **Restart every client** so each one launches `ratifact serve` from the updated installation.
+3. **Run `ratifact install --apply`** (from the upgraded installation): where needed, it repairs the `/run-task` links
+   (for example, if the upgrade moved the package to another Python version), adds or updates the `ratifact` entry in
+   the client configuration and replaces an outdated, unedited generated block in a registered project's
+   `CLAUDE.md`/`AGENTS.md`. Client configuration files and project files are backed up before being rewritten. It does
+   this without touching or migrating memories. If everything is already in place it says so and changes nothing.
+4. **Restart every client** so each one launches `ratifact serve` from the updated installation. Restart `ratifact web`
+   too if it was running: one started before the upgrade keeps running the old code.
 5. **Run `ratifact doctor`**: read-only check of the installed version, `ratifact serve` processes still running from
    before the update, client configuration, `/run-task` links and registered projects (`Pending actions: none` when
    everything is clean).
