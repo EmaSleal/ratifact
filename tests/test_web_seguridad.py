@@ -11,10 +11,11 @@ from ratifact import panel_ficha, panel_html, panel_servidor
 from web_comun import CSP, _agregar_proyecto, _memoria_v2, _pedir, _registro, hoy, puerto, sano  # noqa: F401
 
 NO_ENCONTRADO = panel_html.error(404, "Not found.")
-SIN_ACTIVO = re.compile(r"<script|<link|<img|<iframe|\bsrc=|\bhref=(?!\"/(?!/))|https?://|@import|url\(|\bon\w+=")
+SIN_ACTIVO = re.compile(
+    r"<script|<link|<img|<iframe|\bsrc=|\bhref=(?!\"(?:/(?!/)|#[a-z0-9-]+\"))|https?://|@import|url\(|\bon\w+=")
 ETIQUETAS = {"html", "head", "meta", "title", "style", "body", "h1", "h2", "p", "a", "pre", "table", "tr", "th", "td",
              "ul", "li", "strong", "div", "form", "input", "button", "!DOCTYPE", "nav", "main", "section", "span"}
-ATRIBUTOS = {"lang", "charset", "class", "href", "method", "action", "type", "name", "value", "placeholder",
+ATRIBUTOS = {"lang", "charset", "class", "id", "href", "method", "action", "type", "name", "value", "placeholder",
              "content", "aria-current", "aria-label"}
 
 
@@ -26,7 +27,8 @@ def _solo_marcado_propio(cuerpo: str) -> None:
         if nombre == "form" and atributos.strip():
             assert 'method="get"' in atributos and 'action="/search"' in atributos, atributos
     hrefs = re.findall(r'href="([^"]*)"', cuerpo)
-    assert hrefs and all(h.startswith("/") and not h.startswith("//") for h in hrefs)
+    assert hrefs and all((h.startswith("/") and not h.startswith("//")) or re.fullmatch(r"#[a-z0-9-]+", h)
+                         for h in hrefs)
 
 
 @pytest.mark.parametrize("ruta", [

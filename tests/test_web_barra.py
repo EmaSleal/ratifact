@@ -13,7 +13,8 @@ from web_comun import (AVISOS_ESPERADOS, _agregar_proyecto, _memoria_v2, _pedir,
 from test_web_seguridad import _solo_marcado_propio
 
 NAV = '<nav class="barra" aria-label="Project navigation">'
-PAGINAS = ["/", "/tasks", "/tasks?project=sano", "/p/sano", "/p/sano/T-001", "/d/sano", "/search?q=sano"]
+PAGINAS = ["/", "/tasks", "/tasks?project=sano", "/flow", "/flow?days=7", "/p/sano", "/p/sano/T-001", "/d/sano",
+           "/search?q=sano"]
 
 
 @pytest.fixture
@@ -40,7 +41,7 @@ def test_barra_en_todas_las_paginas_con_datos(varios, puerto, ruta):
     estado, _, cuerpo = _pedir(puerto, ruta=ruta)
     assert estado == 200 and cuerpo.count(NAV) == 1 and cuerpo.count("<nav") == 1
     barra = _barra(cuerpo)
-    assert re.findall(r'<a href="([^"]*)"', barra) == ["/", "/tasks", "/p/otro", "/p/sano", "/p/zeta"]
+    assert re.findall(r'<a href="([^"]*)"', barra) == ["/", "/tasks", "/flow", "/p/otro", "/p/sano", "/p/zeta"]
     assert re.search(r'<a href="/tasks"[^>]*>Open tasks</a><span class="cuenta">2<span class="oculto"> open tasks'
                      r'</span></span>', barra)
 
@@ -51,6 +52,8 @@ def test_barra_marca_la_pagina_o_el_proyecto_actual(varios, puerto):
     assert marcadas("/") == [("/", "page")]
     assert marcadas("/tasks") == [("/tasks", "page")]
     assert marcadas("/tasks?project=sano") == [("/tasks", "page")]
+    assert marcadas("/flow") == [("/flow", "page")]
+    assert marcadas("/flow?days=7") == [("/flow", "page")]
     assert marcadas("/p/sano") == [("/p/sano", "page")]
     assert marcadas("/p/sano/T-001") == [("/p/sano", "true")]
     assert marcadas("/d/sano") == [("/p/sano", "true")]
@@ -139,7 +142,8 @@ def test_cada_proyecto_se_lee_una_vez_por_peticion(varios, puerto, monkeypatch):
     lecturas = []
     original = catalogo._registros_de
     monkeypatch.setattr(catalogo, "_registros_de", lambda mem, p: lecturas.append((str(mem), p)) or original(mem, p))
-    for ruta in ("/", "/tasks", "/tasks?project=sano", "/p/sano", "/p/sano/T-001", "/p/sano/ADR-001", "/d/sano"):
+    for ruta in ("/", "/tasks", "/tasks?project=sano", "/flow", "/p/sano", "/p/sano/T-001", "/p/sano/ADR-001",
+                 "/d/sano"):
         lecturas.clear()
         _pedir(puerto, ruta=ruta)
         assert lecturas and set(Counter(lecturas).values()) == {1}, (ruta, Counter(lecturas))

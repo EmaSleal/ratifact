@@ -1,7 +1,7 @@
-"""Navigation sidebar of the `ratifact web` data pages: Inbox, Open tasks and every registered project in alphabetical
-order, each with how many items wait for the user. Built from the request's own read of the records (never a second
-one) and with the same membership rule as the inbox groups (`panel_datos.esperan`), without the git history. Error
-pages never get it. Every text is escaped and every link is an internal path."""
+"""Navigation sidebar of the `ratifact web` data pages: Inbox, Open tasks, Flow and every registered project in
+alphabetical order, each with how many items wait for the user. Built from the request's own read of the records
+(never a second one) and with the same membership rule as the inbox groups (`panel_datos.esperan`), without the git
+history. Error pages never get it. Every text is escaped and every link is an internal path."""
 from __future__ import annotations
 
 import datetime as _dt
@@ -48,8 +48,8 @@ def _marca(actual: str, es_el_proyecto: bool) -> str:
 
 
 def barra(actual: str, lectura: Lectura | None, hoy: _dt.date, proyecto: str = "") -> str:
-    """Sidebar HTML for a page. `actual` is "inbox", "tasks", "search", "proyecto" (the project's own page) or
-    "dentro" (a record or document of `proyecto`). Without `lectura`, or if the sidebar cannot be computed, the
+    """Sidebar HTML for a page. `actual` is "inbox", "tasks", "flow", "search", "proyecto" (the project's own page)
+    or "dentro" (a record or document of `proyecto`). Without `lectura`, or if the sidebar cannot be computed, the
     page still opens and the sidebar says it is not available. Empty when the configuration cannot be read."""
     if lectura is not None and lectura.error_config:
         return ""
@@ -61,7 +61,8 @@ def barra(actual: str, lectura: Lectura | None, hoy: _dt.date, proyecto: str = "
         abiertas = tareas_abiertas(lectura)
         items = [_vinculo("/", "Inbox", "page" if actual == "inbox" else ""),
                  _vinculo("/tasks", "Open tasks", "page" if actual == "tasks" else "")
-                 + _cuenta(abiertas, "open task", "open tasks", "")]
+                 + _cuenta(abiertas, "open task", "open tasks", ""),
+                 _vinculo("/flow", "Flow", "page" if actual == "flow" else "")]
         for n in nombres:
             marca = _marca(actual, n == proyecto)
             cuenta = por_proyecto[n]
@@ -72,4 +73,5 @@ def barra(actual: str, lectura: Lectura | None, hoy: _dt.date, proyecto: str = "
     except Exception:       # a failing sidebar never takes the page down
         return (f"<nav class=\"barra\" aria-label=\"{NOMBRE}\">\n<p class=\"vacio\">{NO_DISPONIBLE}</p>\n"
                 "<ul>\n<li>" + _vinculo("/", "Inbox", "page" if actual == "inbox" else "") + "</li>\n<li>"
-                + _vinculo("/tasks", "Open tasks", "page" if actual == "tasks" else "") + "</li>\n</ul>\n</nav>\n")
+                + _vinculo("/tasks", "Open tasks", "page" if actual == "tasks" else "") + "</li>\n<li>"
+                + _vinculo("/flow", "Flow", "page" if actual == "flow" else "") + "</li>\n</ul>\n</nav>\n")
