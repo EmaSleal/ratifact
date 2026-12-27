@@ -581,6 +581,7 @@ vive en `ratifact/`; ningún módulo supera 300 líneas y no hay importaciones c
 | `ratifact/skills/` | Skill `run-task`, incluida en el paquete. |
 | `ratifact/rutas.py` | Rutas sin projects.json: configuración nueva/vieja, log por defecto (XDG), copia de trabajo o instalación fija y repositorio de origen. |
 | `ratifact/informe.py`, `ratifact/informe_memoria.py` | `ratifact report`: agregados del log y los indicadores que salen de las memorias. |
+| `ratifact/informe_flujo.py`, `ratifact/flujo_historial.py`, `ratifact/flujo_cifras.py` | Flujo de tareas de `ratifact report`: texto de la sección; lectura, una sola por memoria, de las tareas y su historial de estados en git (distingue historial leído, sin repositorio y fallo de git); y cifras de un período a partir de lo leído, sin armar texto. |
 | `ratifact/instalacion.py` | Inventario de solo lectura para doctor/upgrade: projects.json y sus claves, memorias (ubicación, esquema, git), integraciones, servidores en marcha y `.lock` tomados. |
 | `ratifact/doctor.py` | `ratifact doctor`. |
 | `ratifact/upgrade.py`, `ratifact/upgrade_aplicar.py` | `ratifact upgrade`: plan (sin cambios) y ejecución por pasos con vuelta atrás. |

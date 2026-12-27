@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from typing import NamedTuple
 
-from ratifact import catalogo, config, esquema, informe_flujo, registros
+from ratifact import catalogo, config, esquema, flujo_historial, registros
 from ratifact.plurales import contar
 
 SIN_DATO = "no data"
@@ -125,16 +125,16 @@ def desde_estado(mem: Path, tareas: list[catalogo.Registro]) -> dict[str, _dt.da
     revisions that keep the status count from the first one), or None when the history cannot tell (no git,
     unreadable history, or its last status differs from the one in the file)."""
     try:
-        historia = informe_flujo._historial_git(mem)
+        historia = flujo_historial._historial_git(mem)
         if historia is None:
             return {r.id: None for r in tareas}
         revisiones = {r.id: historia.get(r.ruta.split("/", 1)[1], []) for r in tareas}
-        blobs = informe_flujo._leer_blobs(mem, {sha for revs in revisiones.values() for _, sha in revs})
+        blobs = flujo_historial._leer_blobs(mem, {sha for revs in revisiones.values() for _, sha in revs}) or {}
     except Exception:       # an unreadable history is "no data", never an error on the page
         return {r.id: None for r in tareas}
     salida: dict[str, _dt.date | None] = {}
     for r in tareas:
-        estados = informe_flujo._linea_estados(revisiones[r.id], blobs)
+        estados = flujo_historial._linea_estados(revisiones[r.id], blobs)
         salida[r.id] = estados[-1][0].astimezone().date() if estados and estados[-1][1] == r.estado else None
     return salida
 
