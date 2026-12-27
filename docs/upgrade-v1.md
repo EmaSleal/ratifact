@@ -347,3 +347,57 @@ Follow these steps in order:
 5. **Run `ratifact doctor`**: read-only check that verifies the installed version and build, flags any `ratifact serve`
    process still running from before the update, checks MCP client configuration and `/run-task` links, and reports
    registered projects and pending actions (`Pending actions: none` when everything is clean).
+
+## Release 1.3
+
+Release 1.3 keeps the same 27 MCP tools and does not migrate memories (the memory schema remains v2, so
+`ratifact upgrade` is not needed when updating from 1.2). The only change to the tool parameters is that
+`register_project` and `update_project` gain the optional `premortem`. The `/run-task` skill is the same as in 1.2.
+
+What is new in 1.3:
+
+- **`/flow` view in `ratifact web`**: where tasks spend their time, over the last 7, 30 (default) or 90 days
+  (`/flow?days=7`, `30` or `90`). A summary table with one row per registered project is followed by one block per
+  project with the time per status, rework and current work in progress. It uses the same calculations as
+  `ratifact report`, whose default period is 7 days: compare the default view with `ratifact report --days 30`. A
+  project whose history cannot be read is shown as `not read`, never as zero. The git history read for this view is
+  kept only in the memory of the `ratifact web` process and is never written to disk.
+- **`premortem`, an optional planning step per project**: before `create_task`, the agent names what could bring the
+  task back with corrections and turns each cause into an acceptance criterion or an out-of-scope item. It is off by
+  default. `register_project` accepts `premortem="on"` or `"off"` (without it, the response asks the agent to ask you);
+  `update_project` also accepts `"inherit"`, which removes the setting and so leaves it off. It is only text:
+  `create_task` neither requires nor checks it.
+  To turn it on in an existing project:
+  1. Call `update_project("my-app", premortem="on")`.
+  2. Call `project_instructions("my-app")`.
+  3. Paste the Claude project instructions it returns over the old ones.
+  4. Add the separate pre-mortem section it returns to the `CLAUDE.md`/`AGENTS.md` files you want.
+
+  ratifact does not edit those files. Turning the option off does not remove the texts you already pasted.
+- **`update_project` rejects `repo` together with a whole-project option**: `repo` cannot be combined with `path`,
+  `integrations`, `models`, `delegation` or `premortem`. The call returns an error and changes nothing, even if it also
+  has valid per-repository options. In 1.2.0, `repo` with `path`, `integrations`, `models` or `delegation` was accepted,
+  and when no per-repository option was given it also detected that repository's test command again, replacing a custom
+  one. To change both, make two calls:
+  - per repository: `update_project("my-app", repo="api", tests="make test")`;
+  - whole project, without `repo`: `update_project("my-app", integrations="codegraph=off")`.
+
+  `repo` alone, or with `tests`, `redetect`, `main_branch` or `size_baseline`, is still accepted.
+
+### Upgrading to 1.3
+
+Follow these steps in order:
+
+1. **Upgrade the package**: run `uv tool upgrade ratifact` (from PyPI) or
+   `uv tool install --reinstall <path to the clone>` (from a local checkout).
+2. **Close every client** (Claude Desktop, Claude Code, Codex, Pi).
+3. **Run `ratifact install --apply`** (from the upgraded installation): where needed, it repairs the `/run-task` links
+   (for example, if the upgrade moved the package to another Python version), adds or updates the `ratifact` entry in
+   the client configuration and replaces an outdated, unedited generated block in a registered project's
+   `CLAUDE.md`/`AGENTS.md`. Client configuration files and project files are backed up before being rewritten. It does
+   this without touching or migrating memories. If everything is already in place it says so and changes nothing.
+4. **Restart every client** so each one launches `ratifact serve` from the updated installation. Restart `ratifact web`
+   too if it was running: one started before the upgrade keeps running the old code.
+5. **Run `ratifact doctor`**: read-only check of the installed version, `ratifact serve` processes still running from
+   before the update, client configuration, `/run-task` links and registered projects (`Pending actions: none` when
+   everything is clean).
