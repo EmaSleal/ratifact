@@ -398,7 +398,8 @@ keeps tool approvals per server name, so mark `propose_decision`, `add_pending`,
 memory is left in the old `.memorias/` folder, it stays where it is: `upgrade` neither rewrites, moves nor renames it
 (a file at the default path does not matter), and `doctor` asks for nothing about it. If it is older, `upgrade` writes
 the default configuration and renames your file, so afterwards remove `RATIFACT_CONFIG` from every client and from your
-terminal (the plan and the result say so).
+terminal (the plan and the result say so). If a file already exists at the default path, `upgrade` instead aborts,
+changes nothing and asks you to merge the two by hand.
 
 If the default configuration (`~/.config/ratifact/projects.json`) does not exist but another `projects.json` is in use
 (by a running server, or next to the source install), `install`, `doctor` and `upgrade` say what to do with it: if it
