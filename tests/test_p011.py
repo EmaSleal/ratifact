@@ -123,7 +123,7 @@ def test_cerrar_pendiente_guarda_id_decision_normalizado(srv, proyecto):
 
     assert salida.startswith("P-001 → closed"), salida
     meta, _ = registros._leer_registro(next((proyecto["mem"] / "pending").glob("P-001-*.md")))
-    assert meta["resolution"] == "Godot (ADR-003)"
+    assert meta["resolution"] == "Godot" and meta["decision"] == "ADR-003"
 
 
 def test_ningun_upper_fuera_de_normalizar_id():
