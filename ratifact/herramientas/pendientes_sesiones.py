@@ -41,6 +41,13 @@ def _validar_clasificacion(kind: str, next_: str) -> tuple[str, str, str]:
     return clase, siguiente, review
 
 
+def _resumir(texto: str, limite: int = 200) -> str:
+    """Resumen de una línea para el frontmatter: mide con los espacios ya unificados (como se guarda) y, si corta,
+    termina en "…" dentro del límite."""
+    unificado = " ".join(texto.split())
+    return unificado if len(unificado) <= limite else unificado[:limite - 1] + "…"
+
+
 @herramienta
 def add_pending(project: str, topic: str, context: str, kind: str, next: str, owner: str = "") -> str:
     """Records an open question or unresolved topic with a required GTD classification (`kind` and `next`).
@@ -136,11 +143,15 @@ def close_pending(project: str, id: str, resolution: str, decision_id: str = "")
                     _buscar_registro(_mem(proyecto) / DECISIONES, decision)
                 except ErrorMemoria:
                     raise ErrorMemoria(f"decision_id {decision} does not exist; nothing was changed.") from None
-            meta.update(status="closed", closed=_hoy(),
-                        resolution=(resolucion + (f" ({decision})" if decision else ""))[:200])
-            _escribir_registro(ruta, meta, cuerpo + f"\n\n## Resolution ({_hoy()})\n{resolucion}\n")
+            meta.update(status="closed", closed=_hoy(), resolution=_resumir(resolucion))
+            seccion = f"\n\n## Resolution ({_hoy()})\n{resolucion}\n"
+            if decision:    # en su propio campo y línea: dentro del resumen, el corte podía perder el id
+                meta["decision"] = decision
+                seccion += f"\nDecision: {decision}\n"
+            _escribir_registro(ruta, meta, cuerpo + seccion)
             sha = _commit(proyecto, [ruta, *_regenerar_vistas(proyecto)], f"{meta['id']} closed")
-            return f"{meta['id']} → closed · commit {sha}"
+            nombrada = f" (decision {decision})" if decision else ""
+            return f"{meta['id']} → closed{nombrada} · commit {sha}"
     return _ejecutar(f)
 
 
