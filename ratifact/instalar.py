@@ -22,7 +22,8 @@ from ratifact import rutas
 from ratifact.build import RECORDATORIO
 from ratifact.archivos import ErrorInstalacion, escribir_validado, validar_json
 from ratifact.config import _ruta_config, _valor
-from ratifact.instalacion import Proceso, _integraciones, mensaje_sugerencia, procesos_servidor, sugerencias_config
+from ratifact.instalacion import Proceso, _integraciones, procesos_servidor, sugerencias_config
+from ratifact.upgrade import mensaje_sugerencia
 
 _BUSCAR = cl._BUSCAR
 APROBACIONES = ("propose_decision", "add_pending", "create_task", "create_document", "register_project",

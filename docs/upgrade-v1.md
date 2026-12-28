@@ -201,9 +201,9 @@ running with this configuration (`ratifact serve` / `servidor.py` processes, or 
 uncommitted changes. If a step fails, it is reverted (if step 3 fails, the moved memories go back too) and the error is
 explained. A second `--apply` changes nothing and says so.
 
-A client still configured with `MEMORIA_PROYECTOS_CONFIG=…/projects.json` keeps working after the upgrade: when that
-file was renamed to `.bak-v1`, the server uses `~/.config/ratifact/projects.json` and logs a notice. Remove the variable
-when you switch the client to the fragments below.
+Since 1.1 the server ignores `MEMORIA_PROYECTOS_CONFIG` (with a one-line notice): a client that only has that variable
+reads `~/.config/ratifact/projects.json`, not the file the variable names. Remove the variable when you switch the client
+to the fragments below.
 
 ### 3. Point each client at `ratifact serve`
 
@@ -240,7 +240,8 @@ What `--apply` does, each part independent of the others (an error in one client
    no `~/.config/memoria-proyectos/projects.json`), it creates an empty `~/.config/ratifact/projects.json`; projects
    registered there are written with English keys and their memory in `<projects folder>/.ratifact/<name>`. If only
    the old file exists it says to run `ratifact upgrade`; if a running server uses another projects.json (or there is
-   one next to the source install) it prints `RATIFACT_CONFIG=<path> ratifact upgrade` instead of creating anything.
+   one next to the source install) it says what to do with it instead of creating anything: use it with
+   `export RATIFACT_CONFIG=<path>` if it is up to date, or `RATIFACT_CONFIG=<path> ratifact upgrade` if it is older.
 2. **Clients.** Claude Desktop, Claude Code (`claude mcp add --scope user`, or `~/.claude.json` without the `claude`
    command), Pi and Codex get the server key `ratifact` with `command` = absolute path of the installed executable,
    `args = ["serve"]` and no env. A `memoria-proyectos` entry is replaced (never both); other servers and settings stay

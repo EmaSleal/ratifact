@@ -3,10 +3,13 @@ Sin `--apply` solo muestra el plan; con `--apply`, en orden y con respaldo: (1) 
 (misma migración de T-010, tag pre-v2); (2) mueve <base>/.memorias/<p> a <base>/.ratifact/<p> (las rutas propias nunca
 se mueven); (3) escribe ~/.config/ratifact/projects.json con las claves en inglés y renombra el viejo a
 projects.json.bak-v1; (4) regenera DECISIONS.md/OPEN.md; (5) copia el log viejo <repo>/logs/uso.jsonl si el nuevo no
-existe. Idempotente. La ejecución y la vuelta atrás están en ratifact.upgrade_aplicar."""
+existe. El paso 3 no se planifica si la ruta la eligió RATIFACT_CONFIG y el archivo ya está al día (ADR-080). Aquí
+está también la sugerencia para cuando falta la configuración por defecto. Idempotente. La ejecución y la vuelta atrás
+están en ratifact.upgrade_aplicar."""
 from __future__ import annotations
 
 import os
+import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -17,7 +20,7 @@ from ratifact import config as _cfg
 from ratifact.config import CLAVES_CONFIG
 from ratifact.esquema import VERSION_ESQUEMA, _inicializada
 from ratifact.instalacion import (VIEJA, Instalacion, Proceso, Proyecto, bloqueo_tomado, inventario,
-                                  mensaje_sugerencia, procesos_servidor, separar_procesos, sugerencias_config)
+                                  procesos_servidor, separar_procesos, sugerencias_config)
 from ratifact.registros import _vistas_en
 
 
@@ -28,6 +31,7 @@ class Plan:
     migrar: list[Proyecto] = field(default_factory=list)
     mover: list[tuple[Proyecto, Path]] = field(default_factory=list)
     config: dict | None = None                       # contenido nuevo de projects.json (None: no hace falta)
+    quitar_variable: bool = False                    # el paso 3 renombra el archivo de RATIFACT_CONFIG
     vistas: list[Proyecto] = field(default_factory=list)
     log: tuple[Path, Path] | None = None             # (viejo, nuevo)
     bloqueos: list[str] = field(default_factory=list)
@@ -99,9 +103,13 @@ def planificar(config: Path | None = None, base: Path | None = None,
             if _destino(p, inst.base).exists():
                 plan.bloqueos.append(f"{p.nombre}: {_destino(p, inst.base)} already exists; move it aside by hand.")
     nueva = config_en_ingles(inst)
-    if nueva != inst.datos or inst.config.resolve() != plan.config_nueva.resolve():
+    fuera = inst.config.resolve() != plan.config_nueva.resolve()
+    elegida = fuera and bool(os.environ.get("RATIFACT_CONFIG"))
+    # Al día y elegida con RATIFACT_CONFIG: se queda donde está. La pre-1.1 (sin variable) el servidor no la lee: migra.
+    if nueva != inst.datos or (fuera and not elegida):
         plan.config = nueva
-        if plan.config_nueva.exists() and inst.config.resolve() != plan.config_nueva.resolve():
+        plan.quitar_variable = elegida
+        if plan.config_nueva.exists() and fuera:
             plan.bloqueos.append(f"{plan.config_nueva} already exists but the configuration in use is {inst.config} "
                                  "(set by RATIFACT_CONFIG); merge them by hand.")
     viejo, nuevo = log_viejo or rutas.log_viejo(), rutas.log_por_defecto()
@@ -133,6 +141,46 @@ def _bloqueos(plan: Plan, procesos: list[Proceso]) -> None:
             plan.bloqueos.append(f"{p.nombre}: memory {p.mem}: {p.git}; commit or discard first.")
 
 
+def aviso_variable(plan: Plan, cola: str) -> str:
+    return ("remove RATIFACT_CONFIG from every client and from your terminal (`unset RATIFACT_CONFIG`): it points at "
+            f"{plan.inst.config}, which {cola}")
+
+
+def _comando_aplicar(plan: Plan) -> str:
+    """Con RATIFACT_CONFIG fuera de la ruta por defecto el comando la lleva: pudo definirse solo para el anterior."""
+    config = plan.inst.config
+    if not os.environ.get("RATIFACT_CONFIG") or config.resolve() == plan.config_nueva.resolve():
+        return "ratifact upgrade --apply"
+    return f"RATIFACT_CONFIG={shlex.quote(str(config))} ratifact upgrade --apply"
+
+
+def _estado_sugerido(config: Path) -> str:
+    """Qué hacer con un projects.json encontrado, según lo que upgrade haría con sus claves y memorias."""
+    try:
+        inst = inventario(config)
+        al_dia = config_en_ingles(inst) == inst.datos
+    except _cfg.ErrorMemoria as e:
+        return f"{str(e).rstrip('.')}: fix it before using it"
+    except Exception as e:      # una sugerencia nunca hace fallar al comando que la muestra
+        return f"{config} could not be read ({type(e).__name__}: {e}): fix it before using it"
+    citada = shlex.quote(str(config))
+    if not al_dia:
+        return (f"{config} is from an older version: review the plan with "
+                f"`RATIFACT_CONFIG={citada} ratifact upgrade`")
+    return (f"{config} is up to date: use it with `export RATIFACT_CONFIG={citada}` in your terminal, and set "
+            f"RATIFACT_CONFIG={config} in the environment of every client")
+
+
+def mensaje_sugerencia(candidatas: list[Path]) -> str:
+    """Qué hacer con cada configuración encontrada (vacío si no hay ninguna)."""
+    if not candidatas:
+        return ""
+    elegir = " (choose one)" if len(candidatas) > 1 else ""
+    return (f"the default configuration {rutas.config_nueva()} does not exist, but a projects.json is in use "
+            f"(running servers or next to the source install){elegir}: "
+            + "; ".join(_estado_sugerido(c) for c in candidatas))
+
+
 def describir(plan: Plan) -> list[str]:
     """Líneas del plan, en el orden en que --apply lo ejecuta."""
     lineas = []
@@ -150,6 +198,8 @@ def describir(plan: Plan) -> list[str]:
                       plan.config_nueva.resolve() else
                       f"3. rewrite {plan.config_nueva} with English keys (copy kept as "
                       f"{rutas.respaldo(plan.config_nueva).name})")
+    if plan.quitar_variable:
+        lineas.append(f"3. {aviso_variable(plan, 'step 3 renames')}")
     for p in plan.vistas:
         lineas.append(f"4. regenerate DECISIONS.md/OPEN.md of {p.nombre}")
     if plan.log:
@@ -191,7 +241,7 @@ def main(aplicar: bool = False, procesos: Callable[[], list[Proceso]] = procesos
             print(f"  - {b}")
         return 1
     if not aplicar:
-        print("Dry run: nothing was changed. Close every client and run `ratifact upgrade --apply`.")
+        print(f"Dry run: nothing was changed. Close every client and run `{_comando_aplicar(plan)}`.")
         return 0
     try:
         resumen = ejecutar(plan)

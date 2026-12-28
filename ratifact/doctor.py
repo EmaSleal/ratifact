@@ -17,8 +17,8 @@ from ratifact.esquema import VERSION_ESQUEMA
 from ratifact.doctor_plataforma import _es_wsl, _plataforma
 from ratifact.doctor_vivos import _listar, _servidores, _servidores_vivos, _vivos
 from ratifact.instalar_extras import describir_rutas, planificar_enlaces
-from ratifact.instalacion import Proceso, mensaje_sugerencia, procesos_servidor, sugerencias_config
-from ratifact.upgrade import describir, planificar
+from ratifact.instalacion import Proceso, procesos_servidor, sugerencias_config
+from ratifact.upgrade import describir, mensaje_sugerencia, planificar
 
 SUFIJOS_ENTORNO = ("CONFIG", "LOG", "BASE")
 
