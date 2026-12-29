@@ -96,7 +96,7 @@ def test_json_conserva_claves_extra_de_la_entrada_vieja(casa):
     ruta = _escribir(casa / ".pi/agent/mcp.json", json.dumps(pi))
     clientes.aplicar(clientes.planificar(_cliente("pi", casa), EXE))
     assert json.loads(ruta.read_text())["mcpServers"] == {
-        "ratifact": {"command": EXE, "args": ["serve"], "lifecycle": "lazy", "directTools": False}}
+        "ratifact": {"command": EXE, "args": ["serve"], "lifecycle": "lazy", "directTools": False, "env": {"A": "1"}}}
 
 
 def test_json_invalido_da_error_claro_y_no_toca_el_archivo(casa):

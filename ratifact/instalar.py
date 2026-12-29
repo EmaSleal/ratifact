@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from ratifact import clientes as cl
+from ratifact import clientes_env as ce
 from ratifact import instalar_extras as ex
 from ratifact import retirado as ret
 from ratifact import rutas
@@ -131,7 +132,15 @@ def planificar(ejecutable: str | None, paquete: Path, claude=_BUSCAR, cliente: s
                         f"it; run the installed one instead: `{ejecutable} install --apply`")
     _config_a_crear(procesos(), plan)
     elegidos = [c for c in cl.clientes(claude=claude) if cliente in (None, c.nombre)]
-    plan.clientes = [cl.planificar(c, ejecutable or "<ratifact executable>") for c in elegidos]
+    exe_ref = ejecutable or "<ratifact executable>"
+    plan.clientes = [cl.planificar(c, exe_ref) for c in elegidos]
+    term_cfg = os.environ.get(ce.CLAVE_CONFIG)
+    if term_cfg:
+        for p in plan.clientes:
+            if p.cliente.encontrado and not p.error:
+                aviso = ce.aviso_variable_terminal(p.cliente, p.env_final, exe_ref, term_cfg)
+                if aviso:
+                    plan.avisos.append(aviso)
     encontrados = {c.nombre for c in elegidos if c.encontrado}
     proyectos = ex.proyectos_de(_ruta_config())
     codigos = [(n, Path(_valor(e, "ruta")).expanduser().resolve()) for n, e in proyectos if _valor(e, "ruta")]
@@ -162,6 +171,9 @@ def describir(plan: Plan) -> list[str]:
         else:
             lineas.append(f"  {c.cliente.titulo}: {c.estado}" + (f" → {c.descripcion} ({c.cliente.archivo})"
                                                                  if c.cambia else ""))
+            resumen = ce.resumen_env(c.env_actual)
+            if resumen:
+                lineas.append(f"    {resumen}")
     if plan.permisos:
         lineas.append("Claude Code permissions:")
         lineas += [f"  {c.ruta}: {'; '.join(c.cambios)}" for c in plan.permisos if not c.error]

@@ -9,6 +9,7 @@ import datetime as _dt
 import json
 import os
 import shutil
+import stat
 import tempfile
 from pathlib import Path
 from typing import Callable
@@ -65,13 +66,43 @@ def validar_json(texto: str) -> None:
 
 
 def respaldar(ruta: Path, en_estado: bool = False) -> Path | None:
-    """Copy of `ruta` next to it or under the state dir (None if it does not exist)."""
+    """Copy of `ruta` next to it or under the state dir (None if it does not exist). Created with permissions
+    no more open than the original (and at most 0o600), without a wider-permission window while copying."""
     if not ruta.exists():
         return None
+    st = ruta.stat()
+    modo = stat.S_IMODE(st.st_mode) & 0o600
     bak = respaldo_libre(ruta, en_estado)
     bak.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(ruta, bak)
+    fd = os.open(bak, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as dst, open(ruta, "rb") as src:
+            shutil.copyfileobj(src, dst)
+            dst.flush()
+            os.fsync(dst.fileno())
+            os.fchmod(dst.fileno(), modo)
+        os.utime(bak, ns=(st.st_atime_ns, st.st_mtime_ns))
+    except BaseException:
+        bak.unlink(missing_ok=True)
+        raise
     return bak
+
+
+def restaurar(ruta: Path, bak: Path, modo: int | None = None) -> None:
+    """Atomically restores `ruta` from `bak`, preserving `modo` (or `bak`'s mode if omitted)."""
+    destino = ruta.resolve() if ruta.is_symlink() else ruta
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{destino.name}.", suffix=".tmp", dir=destino.parent)
+    try:
+        with os.fdopen(fd, "wb") as dst, open(bak, "rb") as src:
+            shutil.copyfileobj(src, dst)
+            dst.flush()
+            os.fsync(dst.fileno())
+            os.fchmod(dst.fileno(), modo if modo is not None else stat.S_IMODE(bak.stat().st_mode))
+        os.replace(tmp, destino)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def escribir_validado(ruta: Path, texto: str, validar: Callable[[str], None], en_estado: bool = False) -> Path | None:
