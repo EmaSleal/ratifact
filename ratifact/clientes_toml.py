@@ -17,6 +17,7 @@ _QUITAR = ("command", "args", "env")
 _BARE = re.compile(r"[A-Za-z0-9_-]+")
 _PARTE = re.compile(r"""\s*(?:([A-Za-z0-9_-]+)|"((?:[^"\\]|\\.)*)"|'([^']*)')\s*""")
 _ASIGNACION = re.compile(r"""^\s*["']?(command|args|env)["']?\s*[=.]""")
+_ENV_PUNTEADA = re.compile(r"""^\s*["']?env["']?\s*\.""")
 
 
 def _parser():
@@ -175,6 +176,25 @@ def _tabla_env(env_final: dict[str, str]) -> list[str]:
     if not env_final:
         return []
     return [f"[mcp_servers.{CLAVE}.env]\n", *(f"{_formatear([k])} = {_toml_str(v)}\n" for k, v in env_final.items())]
+
+
+def forma_env(texto: str) -> str:
+    """How `mcp_servers.ratifact.env` is written in config.toml: ausente | tabla | inline | punteada."""
+    if not texto.strip():
+        return "ausente"
+    datos = parsear(texto)
+    servidores = datos.get("mcp_servers")
+    ent = servidores.get(CLAVE) if isinstance(servidores, dict) else None
+    if not isinstance(ent, dict) or "env" not in ent:
+        return "ausente"
+    lineas = texto.splitlines()
+    secciones = _secciones(lineas)
+    if any(s[2] == ["mcp_servers", CLAVE, "env"] for s in secciones):
+        return "tabla"
+    for ini, fin, clave, _ in secciones:
+        if clave == ["mcp_servers", CLAVE] and any(_ENV_PUNTEADA.match(l) for l in lineas[ini + 1:fin]):
+            return "punteada"
+    return "inline"
 
 
 def editar(texto: str, exe: str, env_final: dict[str, str] | None = None) -> str:

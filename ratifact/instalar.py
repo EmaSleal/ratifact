@@ -55,6 +55,7 @@ class Plan:
     bloqueo: str = ""                                       # why --apply cannot run at all
     config: Path | None = None                              # projects.json to create
     avisos: list[str] = field(default_factory=list)
+    avisos_terminal: list[str] = field(default_factory=list)
     clientes: list[cl.PlanCliente] = field(default_factory=list)
     permisos: list[ex.Cambio] = field(default_factory=list)
     bloques: list[ex.Cambio] = field(default_factory=list)
@@ -134,13 +135,8 @@ def planificar(ejecutable: str | None, paquete: Path, claude=_BUSCAR, cliente: s
     elegidos = [c for c in cl.clientes(claude=claude) if cliente in (None, c.nombre)]
     exe_ref = ejecutable or "<ratifact executable>"
     plan.clientes = [cl.planificar(c, exe_ref) for c in elegidos]
-    term_cfg = os.environ.get(ce.CLAVE_CONFIG)
-    if term_cfg:
-        for p in plan.clientes:
-            if p.cliente.encontrado and not p.error:
-                aviso = ce.aviso_variable_terminal(p.cliente, p.env_final, exe_ref, term_cfg)
-                if aviso:
-                    plan.avisos.append(aviso)
+    term_cfg = os.environ.get(ce.CLAVE_CONFIG, "")
+    plan.avisos_terminal = ce.avisos_variable_terminal(plan.clientes, term_cfg, aplicado=False)
     encontrados = {c.nombre for c in elegidos if c.encontrado}
     proyectos = ex.proyectos_de(_ruta_config())
     codigos = [(n, Path(_valor(e, "ruta")).expanduser().resolve()) for n, e in proyectos if _valor(e, "ruta")]
@@ -190,7 +186,7 @@ def describir(plan: Plan) -> list[str]:
 
 
 def _final(plan: Plan) -> list[str]:
-    lineas = [f"Note: {a}" for a in plan.avisos]
+    lineas = [f"Note: {a}" for a in (*plan.avisos, *plan.avisos_terminal)]
     if plan.manuales:
         lineas.append("Manual steps (cannot be done automatically):")
         lineas += [f"  - {m}" for m in plan.manuales]
@@ -263,6 +259,7 @@ def main(aplicar: bool = False, cliente: str | None = None, ejecutable=_BUSCAR, 
         print(f"Aborted — nothing was changed: {plan.bloqueo}")
         return 1
     hecho, fallos = ejecutar(plan, correr)
+    plan.avisos_terminal = ce.avisos_variable_terminal(plan.clientes, os.environ.get(ce.CLAVE_CONFIG, ""), aplicado=True)
     if hecho:
         print("Done:")
         print("\n".join(f"  {l}" for l in hecho))

@@ -111,23 +111,95 @@ def _toml_str(valor: str) -> str:
     return json.dumps(valor, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
-def aviso_variable_terminal(cliente, env_final: dict[str, str], exe: str, valor_terminal: str) -> str | None:
+def forma_env_json(texto: str) -> str:
+    """ausente | objeto for `mcpServers.ratifact.env` in a JSON client file."""
+    if not texto.strip():
+        return "ausente"
+    try:
+        datos = json.loads(texto)
+    except ValueError:
+        return "ausente"
+    servidores = datos.get("mcpServers") if isinstance(datos, dict) else None
+    ent = servidores.get("ratifact") if isinstance(servidores, dict) else None
+    return "objeto" if isinstance(ent, dict) and isinstance(ent.get("env"), dict) else "ausente"
+
+
+def forma_env_archivo(cliente, texto: str | None = None) -> str:
+    """Inspects the current or planned text of a client file to see how `ratifact`'s `env` is laid out."""
+    if texto is None:
+        if not cliente.archivo.is_file():
+            return "ausente"
+        try:
+            texto = cliente.archivo.read_text(encoding="utf-8")
+        except OSError:
+            return "ausente"
+    if cliente.formato == "toml":
+        from ratifact import clientes_toml
+        try:
+            return clientes_toml.forma_env(texto)
+        except ErrorInstalacion:
+            return "ausente"
+    return forma_env_json(texto)
+
+
+def _forma_plan(plan_cliente) -> str:
+    if plan_cliente.texto is not None:
+        return forma_env_archivo(plan_cliente.cliente, plan_cliente.texto)
+    if plan_cliente.cliente.cli:
+        return "objeto"                                 # `claude mcp add` always writes `"env": {...}` (even `{}`)
+    return "objeto" if plan_cliente.env_final else "ausente"
+
+
+def aviso_variable_terminal(cliente, env_final: dict[str, str], valor_terminal: str,
+                            forma_env: str | None = None, primero_aplicar: bool = False) -> str | None:
     """Warning + literal per-client instruction when terminal RATIFACT_CONFIG is missing in a found client."""
     if not valor_terminal or CLAVE_CONFIG in env_final:
         return None
+    forma = forma_env if forma_env is not None else (
+        ("tabla" if cliente.formato == "toml" else "objeto") if env_final else "ausente"
+    )
     prefijo = (f"{cliente.titulo}: {CLAVE_CONFIG} is set in your terminal but not in {cliente.archivo} "
                "(install does not copy it). ")
+    inicio = "To use it there, first run `ratifact install --apply`, then " if primero_aplicar else "To use it there, "
     if cliente.formato == "toml":
         linea = f"{CLAVE_CONFIG} = {_toml_str(valor_terminal)}"
-        if env_final:
-            return prefijo + f"To use it there, add `{linea}` under `[mcp_servers.ratifact.env]` in {cliente.archivo}."
-        return (prefijo + f"To use it there, add `[mcp_servers.ratifact.env]` with `{linea}` to {cliente.archivo}.")
-    if cliente.cli:
-        cmd = (f"claude mcp remove ratifact --scope user && claude mcp add --scope user ratifact "
-               f"--env {shlex.quote(f'{CLAVE_CONFIG}={valor_terminal}')} -- {shlex.quote(exe)} serve")
-        extra = f" (also pass `--env <NAME>=<value>` for existing variables: {', '.join(env_final)})" if env_final else ""
-        return prefijo + f"To use it there, run: `{cmd}`{extra}."
+        if forma == "tabla":
+            paso = f"add `{linea}` under `[mcp_servers.ratifact.env]` in {cliente.archivo}."
+        elif forma == "inline":
+            paso = f"add `{linea}` to `env = {{ ... }}` inside `[mcp_servers.ratifact]` in {cliente.archivo}."
+        elif forma == "punteada":
+            paso = f"add `env.{linea}` under `[mcp_servers.ratifact]` in {cliente.archivo}."
+        else:
+            paso = f"add `[mcp_servers.ratifact.env]` with `{linea}` to {cliente.archivo}."
+        return prefijo + inicio + paso
     par = f'"{CLAVE_CONFIG}": {json.dumps(valor_terminal, ensure_ascii=False)}'
-    if env_final:
-        return prefijo + f'To use it there, add `{par}` to `"env"` inside `mcpServers.ratifact` in {cliente.archivo}.'
-    return prefijo + f'To use it there, add `"env": {{{par}}}` inside `mcpServers.ratifact` in {cliente.archivo}.'
+    if forma != "ausente":
+        paso = f'add `{par}` to `"env"` inside `mcpServers.ratifact` in {cliente.archivo}.'
+    else:
+        paso = f'add `"env": {{{par}}}` inside `mcpServers.ratifact` in {cliente.archivo}.'
+    return prefijo + inicio + paso
+
+
+def avisos_variable_terminal(planes: list, valor_terminal: str, aplicado: bool = False) -> list[str]:
+    """Per-client warnings when terminal RATIFACT_CONFIG is missing in found clients."""
+    if not valor_terminal:
+        return []
+    from ratifact import clientes as cl
+    salida: list[str] = []
+    for p in planes:
+        if not p.cliente.encontrado or p.error:
+            continue
+        if aplicado:
+            info = cl.inspeccionar(p.cliente, p.ejecutable)
+            if info.estado == cl.CONFIGURADO:
+                env_ref, forma, primero = info.env, forma_env_archivo(p.cliente), False
+            else:
+                env_ref, forma, primero = p.env_final, _forma_plan(p), p.cambia
+        elif not p.cambia:
+            env_ref, forma, primero = p.env_final, forma_env_archivo(p.cliente), False
+        else:
+            env_ref, forma, primero = p.env_final, _forma_plan(p), True
+        aviso = aviso_variable_terminal(p.cliente, env_ref, valor_terminal, forma, primero_aplicar=primero)
+        if aviso:
+            salida.append(aviso)
+    return salida

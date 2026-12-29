@@ -436,10 +436,14 @@ def test_recorrido_i_y_ii_variable_en_terminal_y_clientes(casa, paquete, capsys,
         d = json.loads(ruta.read_text(encoding="utf-8"))
         d["mcpServers"]["ratifact"]["env"] = {"RATIFACT_CONFIG": str(cfg)}
         ruta.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8")
-    m_cmd = re.search(r"Claude Code:.*?run: `([^`]+)`", out)
-    assert m_cmd is not None, out
-    for parte in m_cmd.group(1).split(" && "):
-        assert falso(shlex.split(parte)).returncode == 0
+    assert "claude mcp remove" not in out
+    m_cc = re.search(r'Claude Code:.*?add `("RATIFACT_CONFIG": [^`]+)` to `"env"` inside `mcpServers\.ratifact`', out)
+    assert m_cc is not None, out
+    ruta_cc = _ruta_modo(casa, "claude-code-cli")
+    d_cc = json.loads(ruta_cc.read_text(encoding="utf-8"))
+    assert d_cc["mcpServers"]["ratifact"]["env"] == {}
+    d_cc["mcpServers"]["ratifact"]["env"].update(json.loads("{" + m_cc.group(1) + "}"))
+    ruta_cc.write_text(json.dumps(d_cc, indent=2) + "\n", encoding="utf-8")
     if _toml is not None:
         m_toml = re.search(r"Codex:.*?add `(\[mcp_servers\.ratifact\.env\])` with `(RATIFACT_CONFIG = [^`]+)`", out)
         assert m_toml is not None, out
