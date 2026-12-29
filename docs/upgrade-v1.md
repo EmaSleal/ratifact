@@ -413,3 +413,70 @@ Follow these steps in order:
 5. **Run `ratifact doctor`**: read-only check of the installed version, `ratifact serve` processes still running from
    before the update, client configuration, `/run-task` links and registered projects (`Pending actions: none` when
    everything is clean).
+
+## Release 1.4
+
+Release 1.4 keeps the same 27 MCP tools with unchanged parameters and does not migrate memories (the memory schema
+remains v2, so `ratifact upgrade` is not needed when updating from 1.3). The `/run-task` skill is the same as in 1.3.
+
+What is new in 1.4:
+
+- **`close_pending` stores `decision_id` in its own field and marks truncated summaries**: when closing a pending item
+  with `decision_id`, the frontmatter now records `decision: <id>` in its own field (never truncated) and the body
+  appends `Decision: <id>` under `## Resolution`. Without `decision_id`, the field is omitted. `resolution` in the
+  frontmatter remains a single-line summary up to 200 characters (without the decision ID suffix), ending with `…` when
+  truncated while the full text stays in the body. The response names the recorded decision. Existing closed pending
+  items are left untouched.
+- **`ratifact upgrade` and `ratifact doctor` respect custom `RATIFACT_CONFIG` locations**: when `RATIFACT_CONFIG`
+  points outside `~/.config/ratifact/projects.json` and the file already uses English keys with no memories left in
+  `.memorias/`, `ratifact upgrade` leaves it in place (no rewrite, move or rename) and `ratifact doctor` reports no
+  pending action, even if a default file also exists. If the file still has legacy Spanish keys or `.memorias/`
+  memories, `ratifact upgrade --apply` writes `~/.config/ratifact/projects.json`, renames the old file to `.bak-v1` and
+  tells you to remove `RATIFACT_CONFIG` from every client and from your terminal. When the default configuration is
+  missing and another `projects.json` is detected, the suggestion depends on its state: an up-to-date file suggests
+  using it via `RATIFACT_CONFIG`, while an older one suggests `RATIFACT_CONFIG=<path> ratifact upgrade`.
+- **`ratifact install` and `ratifact doctor` preserve client environment variables**: `ratifact install --apply`
+  preserves user-defined environment variables (such as `RATIFACT_CONFIG`) when rewriting an existing `ratifact` or
+  `memoria-proyectos` entry across Claude Desktop, Claude Code, Pi and Codex, removing only ignored
+  `MEMORIA_PROYECTOS_*` variables (and omitting `env` if none remain). New entries are still created without `env`. An
+  entry with the right command, `args = ["serve"]` and no `MEMORIA_PROYECTOS_*` is already configured, with or without
+  `env`. If a client's `RATIFACT_CONFIG` points to a non-existent file while `~/.config/ratifact/projects.json` exists,
+  `ratifact doctor` flags it and `ratifact install --apply` removes that variable and reports it (if neither exists,
+  `install` leaves it untouched and `doctor` warns). `install` never copies terminal `RATIFACT_CONFIG` into clients: if
+  set in the terminal and missing in a found client, it warns with instructions for that client. Both `install` and
+  `doctor` display each client's `RATIFACT_CONFIG` path when defined, and only the names (never the values) of any
+  other environment variables.
+- **Symlinked `projects.json` preserved on write and clearer `ratifact install` configuration errors**:
+  - When `projects.json` (at the default path or via `RATIFACT_CONFIG`) is a symbolic link — absolute, relative or
+    chained — `register_project`, `update_project` (including rollback on initialization failure) and `ratifact upgrade`
+    preserve the link, write atomically to its real target and preserve the target's permissions. When upgrading a
+    legacy `RATIFACT_CONFIG` symlink, `upgrade --apply` leaves the real target untouched and renames only the symlink
+    (announcing the exact backup name on disk without calling it a copy). Broken or circular symlinks fail with an error
+    naming both the link and its target without replacing the link or creating the target.
+  - When `projects.json` (default path or `RATIFACT_CONFIG`) is invalid JSON, not a JSON object, unreadable, a directory
+    or a broken/circular symlink, `ratifact install` and `install --apply` name the file and reason, exit with code 1
+    (never printing `Nothing to do` or `(no registered projects)`), leave the file untouched, still configure clients
+    and `/run-task` links on `--apply` and report that project `CLAUDE.md`/`AGENTS.md` blocks and per-project
+    permissions were skipped.
+  - When `RATIFACT_CONFIG` points to a file that does not exist yet, `ratifact install` notes that the first
+    `register_project` will create it instead of treating it as an error or creating it.
+  - Section 5 of this guide now accurately states that without `RATIFACT_CONFIG`, the server always uses
+    `~/.config/ratifact/projects.json` and ignores `~/.config/memoria-proyectos/projects.json` with a one-time notice.
+
+### Upgrading to 1.4
+
+Follow these steps in order:
+
+1. **Upgrade the package**: run `uv tool upgrade ratifact` (from PyPI) or
+   `uv tool install --reinstall <path to the clone>` (from a local checkout).
+2. **Close every client** (Claude Desktop, Claude Code, Codex, Pi).
+3. **Run `ratifact install --apply`** (from the upgraded installation): where needed, it repairs the `/run-task` links
+   (for example, if the upgrade moved the package to another Python version), updates client entries while preserving
+   any user-defined environment variables, and refreshes an outdated, unedited generated block in a registered project's
+   `CLAUDE.md`/`AGENTS.md`. Client configuration files and project files are backed up before being rewritten. It does
+   this without touching or migrating memories. If everything is already in place it says so and changes nothing.
+4. **Restart every client** so each one launches `ratifact serve` from the updated installation. Restart `ratifact web`
+   too if it was running: one started before the upgrade keeps running the old code.
+5. **Run `ratifact doctor`**: read-only check of the installed version, `ratifact serve` processes still running from
+   before the update, client configuration (including per-client `RATIFACT_CONFIG` paths), `/run-task` links and
+   registered projects (`Pending actions: none` when everything is clean).
