@@ -9,6 +9,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ratifact import config as _cfg
 from ratifact.archivos import ErrorInstalacion, escribir_validado, leer_json, texto_json, validar_json
 from ratifact.plantillas import PLANTILLA_AGENTES, PLANTILLA_AGENTES_V1, PLANTILLA_AGENTES_V2, PLANTILLA_AGENTES_V3
 from ratifact.vocabulario import HERRAMIENTAS_V0
@@ -192,10 +193,31 @@ def aplicar_enlace(e: Enlace) -> str:
     return e.describir()
 
 
+def leer_proyectos(config: Path) -> tuple[list[tuple[str, dict]], str, bool]:
+    """(projects, error, exists) for `ratifact install`: distinguishes a missing file from invalid/unreadable JSON."""
+    try:
+        destino = _cfg._resolver_config(config)
+    except _cfg.ErrorMemoria as e:
+        return [], str(e), True
+    if not destino.exists():
+        return [], "", False
+    if destino.is_dir():
+        return [], f"{config} is a directory, not a file.", True
+    try:
+        texto = destino.read_text(encoding="utf-8")
+    except UnicodeDecodeError as e:
+        return [], f"{config} is not valid UTF-8 ({e.reason}).", True
+    except OSError as e:
+        return [], f"{config} could not be read ({e.strerror or e}).", True
+    try:
+        datos = json.loads(texto)
+    except json.JSONDecodeError as e:
+        return [], f"{config} is not valid JSON (line {e.lineno}, column {e.colno}: {e.msg}).", True
+    if not isinstance(datos, dict):
+        return [], f"{config} does not contain a JSON object (found {type(datos).__name__}).", True
+    return [(n, e) for n, e in datos.items() if isinstance(e, dict)], "", True
+
+
 def proyectos_de(config: Path) -> list[tuple[str, dict]]:
     """Entries of projects.json (none if it does not exist or cannot be read)."""
-    try:
-        datos = json.loads(config.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    return [(n, e) for n, e in datos.items() if isinstance(e, dict)] if isinstance(datos, dict) else []
+    return leer_proyectos(config)[0]

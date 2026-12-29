@@ -11,8 +11,9 @@ from ratifact import delegacion as _delegacion
 from ratifact import linea_base as _linea_base
 from ratifact import modelos as _modelos
 from ratifact.app import _ejecutar, herramienta
-from ratifact.config import (BASE_PROYECTOS, CONFIG, MEM, ErrorMemoria, _clave_escritura, _es_repo, _mem,
-                             _pista_nombre, _proyectos, _raiz, _repos, _repos_de, _sugerencia_nombre, _valor)
+from ratifact.config import (BASE_PROYECTOS, CONFIG, MEM, ErrorMemoria, _clave_escritura, _es_repo,
+                             _escribir_config, _mem, _pista_nombre, _proyectos, _raiz, _repos, _repos_de,
+                             _sugerencia_nombre, _valor)
 from ratifact.esquema import ARCHIVO_ESQUEMA, IDIOMA_NUEVAS, _bloqueo, _escribir_esquema
 from ratifact.integraciones.registro import _parsear_integraciones
 from ratifact.plantillas import PLANTILLA_AGENTES
@@ -85,7 +86,7 @@ def register_project(name: str, path: str, memory: str = "", tests: str = "",
         rama = _linea_base.validar_rama(main_branch) if main_branch.strip() else ""
         base = _linea_base.validar_ruta_base(size_baseline) if size_baseline.strip() else ""
         premortem_v = validar_premortem(premortem) if premortem.strip() else ""
-        proyectos = _proyectos() if CONFIG.exists() else {}
+        proyectos = _proyectos() if (CONFIG.exists() or CONFIG.is_symlink()) else {}
         if nombre in proyectos:
             mem = _mem(nombre)
             if mem.is_dir() and any(mem.iterdir()):
@@ -103,7 +104,7 @@ def register_project(name: str, path: str, memory: str = "", tests: str = "",
         if repos_r and (rama or base):
             raise ErrorMemoria(f"Multi-repo project ({', '.join(repos_r)}): set `main_branch` and `size_baseline` "
                                "per repository with `update_project`.")
-        anterior = CONFIG.read_text(encoding="utf-8") if CONFIG.exists() else None
+        anterior = CONFIG.read_bytes() if CONFIG.exists() else None
         modelo = next(iter(proyectos.values()), {})
         valores = {"ruta": str(r), "memoria": str(m), "escritura": [MEM, "docs"],
                    "pruebas": pruebas.strip() or _detectar_pruebas_proyecto(r)}
@@ -115,14 +116,13 @@ def register_project(name: str, path: str, memory: str = "", tests: str = "",
         if premortem_v:
             aplicar_premortem(entrada, premortem_v)
         proyectos[nombre] = entrada
-        CONFIG.parent.mkdir(parents=True, exist_ok=True)
-        _escribir_atomico(CONFIG, json.dumps(proyectos, indent=2, ensure_ascii=False) + "\n")
+        _escribir_config(CONFIG, json.dumps(proyectos, indent=2, ensure_ascii=False) + "\n")
         resultado = _inicializar_memoria(nombre)
         if resultado.startswith("ERROR") or "git failed" in resultado:
             if anterior is None:     # deshacer el alta: no dejar proyectos a medio registrar
                 CONFIG.unlink()
             else:
-                _escribir_atomico(CONFIG, anterior)
+                _escribir_config(CONFIG, anterior)
             raise ErrorMemoria(f"Could not initialize the memory; registration reverted. {resultado}")
         aviso = "" if _es_repo(r) else ("\n⚠ The code folder is not a git repository: documents in docs/ will "
                                         "not be versioned until you run `git init`.")
@@ -135,6 +135,75 @@ def register_project(name: str, path: str, memory: str = "", tests: str = "",
         pregunta = "" if premortem_v else f"\n\n{pregunta_premortem(nombre)}"
         return f"{resultado}{aviso}\n\n{_instrucciones(nombre)}{pregunta}"
     return _ejecutar(f)
+
+
+def _aplicar_actualizacion(nombre: str, ruta: str, pruebas: str, repositorio: str, redetectar: bool,
+                           integraciones: str, modelos: str, delegation: str,
+                           main_branch: str, size_baseline: str, premortem: str) -> str:
+    proyectos = _proyectos()
+    if nombre not in proyectos:
+        raise ErrorMemoria(f"Project '{nombre}' is not registered."
+                           f"{_pista_nombre(_sugerencia_nombre(nombre, proyectos), proyectos)}")
+    if not (ruta.strip() or pruebas.strip() or repositorio.strip() or redetectar or integraciones.strip()
+            or modelos.strip() or delegation.strip() or main_branch.strip() or size_baseline.strip()
+            or premortem.strip()):
+        raise ErrorMemoria("Nothing to update: give `path`, `tests`, `repo`, `redetect=True`, "
+                           "`integrations`, `models`, `delegation`, `main_branch`, `size_baseline` or "
+                           "`premortem`.")
+    validar_repo_con_opciones(repositorio, path=ruta, integrations=integraciones, models=modelos,
+                              delegation=delegation, premortem=premortem, tests=pruebas, redetect=redetectar,
+                              main_branch=main_branch, size_baseline=size_baseline)
+    politica = _delegacion.validar_proyecto(delegation) if delegation.strip() else ""
+    rama = _linea_base.validar_rama(main_branch) if main_branch.strip() else ""
+    base = _linea_base.validar_ruta_base(size_baseline) if size_baseline.strip() else ""
+    premortem_v = validar_premortem(premortem, heredar=True) if premortem.strip() else ""
+    if redetectar and pruebas.strip():
+        raise ErrorMemoria("`redetect` and `tests` are incompatible: asking to redetect the command and giving "
+                           "it at the same time makes no sense; use one of them.")
+    entrada, cambios, raiz = proyectos[nombre], [], None
+    if ruta.strip():
+        anterior = _valor(entrada, "ruta")
+        raiz = _validar_ruta_proyecto(ruta.strip(), _mem(nombre))
+        entrada[_clave_escritura(entrada, "ruta")] = str(raiz)
+        cambios.append(f"path: {anterior} → {raiz}")
+    quiere_pruebas = bool(pruebas.strip() or redetectar or (repositorio.strip() and not (rama or base)))
+    if quiere_pruebas:
+        raiz = raiz or _raiz(nombre)
+        cambios.append(_actualizar_pruebas(entrada, raiz, pruebas, repositorio.strip()))
+    if rama or base:
+        raiz = raiz or _raiz(nombre)
+        cambios += _actualizar_opciones_repo(entrada, raiz, repositorio.strip(), rama, base)
+    if ruta.strip() and isinstance(pruebas_final := _valor(entrada, "pruebas", ""), dict):
+        huerfanas = sorted(k for k in pruebas_final if k not in _repos_de(raiz))
+        if huerfanas:
+            cambios.append(f"⚠ orphan tests (no repo under the new path): {', '.join(huerfanas)}; "
+                           f"use update_project('{nombre}', redetect=True) to regenerate them.")
+    if integraciones.strip():
+        clave = _clave_escritura(entrada, "integraciones")
+        nuevas, descripcion = _parsear_integraciones(integraciones, _valor(entrada, "integraciones"))
+        if nuevas:
+            entrada[clave] = nuevas
+        else:
+            entrada.pop(clave, None)
+        cambios.append(f"integrations: {descripcion}")
+    if modelos.strip():
+        nuevos, descripcion = _modelos.parsear(modelos, entrada.get(_modelos.CLAVE))
+        if nuevos:
+            entrada[_modelos.CLAVE] = nuevos
+        else:
+            entrada.pop(_modelos.CLAVE, None)
+        cambios.append(f"models: {descripcion}")
+    if politica:
+        cambios.append(_delegacion.aplicar_proyecto(entrada, politica))
+    nota = nota_premortem(nombre, entrada, premortem_v)
+    if premortem_v:
+        cambios.append(aplicar_premortem(entrada, premortem_v))
+    _escribir_config(CONFIG, json.dumps(proyectos, indent=2, ensure_ascii=False) + "\n")
+    mensaje = f"'{nombre}' updated:\n" + "\n".join(f"- {c}" for c in cambios)
+    if quiere_pruebas:
+        mensaje += ("\n\nUpdated block for CLAUDE.md/AGENTS.md (replaces the previous one):\n\n"
+                    f"```\n{PLANTILLA_AGENTES.format(proyecto=nombre)}{_linea_pruebas(nombre)}\n```")
+    return mensaje + nota
 
 
 @herramienta
@@ -171,86 +240,7 @@ def update_project(name: str, path: str = "", tests: str = "", repo: str = "", r
     `premortem`: on | off, for the whole project: with `on`, project_instructions returns the pre-mortem text for the
     Claude project instructions and a section for CLAUDE.md/AGENTS.md (ratifact does not edit those files). "inherit"
     removes it (unset means off). Set it only as the user asks."""
-    nombre, ruta, pruebas, repositorio, redetectar, integraciones = name, path, tests, repo, redetect, integrations
-    modelos = models
-
-    def f():
-        proyectos = _proyectos()
-        if nombre not in proyectos:
-            raise ErrorMemoria(f"Project '{nombre}' is not registered."
-                               f"{_pista_nombre(_sugerencia_nombre(nombre, proyectos), proyectos)}")
-        if not (ruta.strip() or pruebas.strip() or repositorio.strip() or redetectar or integraciones.strip()
-                or modelos.strip() or delegation.strip() or main_branch.strip() or size_baseline.strip()
-                or premortem.strip()):
-            raise ErrorMemoria("Nothing to update: give `path`, `tests`, `repo`, `redetect=True`, "
-                               "`integrations`, `models`, `delegation`, `main_branch`, `size_baseline` or "
-                               "`premortem`.")
-        validar_repo_con_opciones(repositorio, path=ruta, integrations=integraciones, models=modelos,
-                                  delegation=delegation, premortem=premortem, tests=pruebas, redetect=redetectar,
-                                  main_branch=main_branch, size_baseline=size_baseline)
-        politica = _delegacion.validar_proyecto(delegation) if delegation.strip() else ""
-        rama = _linea_base.validar_rama(main_branch) if main_branch.strip() else ""
-        base = _linea_base.validar_ruta_base(size_baseline) if size_baseline.strip() else ""
-        premortem_v = validar_premortem(premortem, heredar=True) if premortem.strip() else ""
-        if redetectar and pruebas.strip():
-            raise ErrorMemoria("`redetect` and `tests` are incompatible: asking to redetect the command and giving "
-                               "it at the same time makes no sense; use one of them.")
-
-        cambios = []
-        raiz = None
-        if ruta.strip():
-            mem = _mem(nombre)
-            anterior = _valor(proyectos[nombre], "ruta")
-            raiz = _validar_ruta_proyecto(ruta.strip(), mem)
-            proyectos[nombre][_clave_escritura(proyectos[nombre], "ruta")] = str(raiz)
-            cambios.append(f"path: {anterior} → {raiz}")
-
-        quiere_pruebas = bool(pruebas.strip() or redetectar or (repositorio.strip() and not (rama or base)))
-        if quiere_pruebas:
-            raiz = raiz or _raiz(nombre)
-            cambios.append(_actualizar_pruebas(proyectos[nombre], raiz, pruebas, repositorio.strip()))
-
-        if rama or base:
-            raiz = raiz or _raiz(nombre)
-            cambios += _actualizar_opciones_repo(proyectos[nombre], raiz, repositorio.strip(), rama, base)
-
-        if ruta.strip():
-            pruebas_final = _valor(proyectos[nombre], "pruebas", "")
-            if isinstance(pruebas_final, dict):
-                vigentes = _repos_de(raiz)
-                huerfanas = sorted(k for k in pruebas_final if k not in vigentes)
-                if huerfanas:
-                    cambios.append(f"⚠ orphan tests (no repo under the new path): {', '.join(huerfanas)}; "
-                                   f"use update_project('{nombre}', redetect=True) to regenerate them.")
-
-        if integraciones.strip():
-            clave = _clave_escritura(proyectos[nombre], "integraciones")
-            nuevas, descripcion = _parsear_integraciones(integraciones, _valor(proyectos[nombre], "integraciones"))
-            if nuevas:
-                proyectos[nombre][clave] = nuevas
-            else:
-                proyectos[nombre].pop(clave, None)
-            cambios.append(f"integrations: {descripcion}")
-
-        if modelos.strip():
-            nuevos, descripcion = _modelos.parsear(modelos, proyectos[nombre].get(_modelos.CLAVE))
-            if nuevos:
-                proyectos[nombre][_modelos.CLAVE] = nuevos
-            else:
-                proyectos[nombre].pop(_modelos.CLAVE, None)
-            cambios.append(f"models: {descripcion}")
-
-        if politica:
-            cambios.append(_delegacion.aplicar_proyecto(proyectos[nombre], politica))
-
-        nota = nota_premortem(nombre, proyectos[nombre], premortem_v)
-        if premortem_v:
-            cambios.append(aplicar_premortem(proyectos[nombre], premortem_v))
-
-        _escribir_atomico(CONFIG, json.dumps(proyectos, indent=2, ensure_ascii=False) + "\n")
-        mensaje = f"'{nombre}' updated:\n" + "\n".join(f"- {c}" for c in cambios)
-        if quiere_pruebas:
-            mensaje += ("\n\nUpdated block for CLAUDE.md/AGENTS.md (replaces the previous one):\n\n"
-                        f"```\n{PLANTILLA_AGENTES.format(proyecto=nombre)}{_linea_pruebas(nombre)}\n```")
-        return mensaje + nota
-    return _ejecutar(f)
+    return _ejecutar(lambda: _aplicar_actualizacion(
+        name, path, tests, repo, redetect, integrations, models, delegation,
+        main_branch, size_baseline, premortem,
+    ))

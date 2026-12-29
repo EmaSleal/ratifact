@@ -2,8 +2,10 @@
 escritura. Las variables de entorno se leen al importar (igual que el servidor original)."""
 from __future__ import annotations
 
+import errno
 import json
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -33,7 +35,8 @@ def aviso_config_vieja() -> str | None:
     if os.environ.get("RATIFACT_CONFIG"):
         return None
     vieja = rutas.config_vieja()
-    if not rutas.config_nueva().is_file() and vieja.is_file():
+    nueva = rutas.config_nueva()
+    if not nueva.is_file() and not nueva.is_symlink() and vieja.is_file():
         return (f"pre-1.1 configuration found at {vieja} (ignored since 1.1): "
                 "run `ratifact upgrade` to migrate it")
     return None
@@ -81,10 +84,60 @@ BASE_PROYECTOS = _base()
 
 # ───────────────────────── configuración y rutas ─────────────────────────
 
+def _resolver_config(ruta: Path) -> Path:
+    """If `ruta` is a symlink, returns its final real file (following relative and chained links). Raises ErrorMemoria
+    on broken, circular or directory symlinks without replacing the link or creating its target."""
+    if not ruta.is_symlink():
+        return ruta
+    objetivo = os.readlink(ruta)
+    try:
+        destino = ruta.resolve(strict=True)
+    except FileNotFoundError:
+        final = ruta.resolve(strict=False)
+        detalle = (f" → {objetivo} is broken (target {final} does not exist)" if str(final) != objetivo else
+                   f" is broken (target {objetivo} does not exist)")
+        raise ErrorMemoria(f"Symbolic link {ruta}{detalle}.") from None
+    except RuntimeError:
+        raise ErrorMemoria(f"Symbolic link {ruta} → {objetivo} is circular (symlink loop).") from None
+    except OSError as e:
+        if e.errno == errno.ELOOP:
+            raise ErrorMemoria(f"Symbolic link {ruta} → {objetivo} is circular (symlink loop).") from None
+        raise ErrorMemoria(f"Symbolic link {ruta} → {objetivo} could not be resolved ({e.strerror or e}).") from None
+    if destino.is_dir():
+        raise ErrorMemoria(f"Symbolic link {ruta} → {objetivo} points to directory {destino}, not a file.")
+    return destino
+
+
+def _escribir_config(ruta: Path, contenido: str | bytes) -> None:
+    """Writes projects.json atomically: keeps any symlink by replacing its target, preserves permissions of an
+    existing file and uses the system default mode for a new regular file."""
+    destino = _resolver_config(ruta)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    tmp = destino.with_name(f".{destino.name}.{os.getpid()}.tmp")
+    datos = contenido.encode("utf-8") if isinstance(contenido, str) else contenido
+    try:
+        if destino.exists():
+            modo = stat.S_IMODE(destino.stat().st_mode)
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(datos)
+                f.flush()
+                os.fchmod(f.fileno(), modo)
+        else:
+            tmp.write_bytes(datos)
+        os.replace(tmp, destino)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
 def _proyectos() -> dict:
-    if not CONFIG.exists():
+    destino = _resolver_config(CONFIG)
+    if not destino.exists():
         raise ErrorMemoria(f"Configuration file {CONFIG} does not exist.")
-    return json.loads(CONFIG.read_text(encoding="utf-8"))
+    if destino.is_dir():
+        raise ErrorMemoria(f"Configuration file {CONFIG} is a directory, not a file.")
+    return json.loads(destino.read_text(encoding="utf-8"))
 
 
 # Claves de cada proyecto en projects.json: se leen en español (v1) y en inglés (ADR-029); si están las dos, gana la

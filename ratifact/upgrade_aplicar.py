@@ -13,10 +13,10 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable
 
-from ratifact import esquema, retirado, rutas
+from ratifact import config as _cfg, esquema, retirado
 from ratifact.esquema import VERSION_ESQUEMA
 from ratifact.registros import _escribir_atomico, _vistas_en
-from ratifact.upgrade import Plan, aviso_variable
+from ratifact.upgrade import Plan, aviso_variable, respaldo_libre
 from ratifact.vocabulario import VISTA_ABIERTOS, VISTA_DECISIONES
 
 
@@ -42,18 +42,11 @@ def _bloqueo(mem: Path):
             fcntl.flock(f, fcntl.LOCK_UN)
 
 
-def _respaldo_libre(config: Path) -> Path:
-    """projects.json.bak-v1 (o -2, -3… si ya existe uno: un respaldo nunca se pisa ni se borra)."""
-    destino, n = rutas.respaldo(config), 1
-    while destino.exists():
-        n += 1
-        destino = config.with_name(f"{rutas.respaldo(config).name}-{n}")
-    return destino
+_respaldo_libre = respaldo_libre
 
 
 def _escribir_config(destino: Path, datos: dict) -> None:
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    _escribir_atomico(destino, json.dumps(datos, indent=2, ensure_ascii=False) + "\n")
+    _cfg._escribir_config(destino, json.dumps(datos, indent=2, ensure_ascii=False) + "\n")
 
 
 # ───────────────────────── pasos ─────────────────────────
@@ -87,18 +80,21 @@ def _paso_mover(plan: Plan, deshacer: list[Callable[[], None]]) -> list[str]:
 
 def _paso_config(plan: Plan, deshacer: list[Callable[[], None]]) -> list[str]:
     actual, nueva = plan.inst.config, plan.config_nueva
-    original = actual.read_bytes()
+    original = _cfg._resolver_config(actual).read_bytes()
     bak = _respaldo_libre(actual)
     if actual.resolve() == nueva.resolve():
         shutil.copy2(actual, bak)
-        deshacer.append(lambda: (actual.write_bytes(original), bak.unlink()))
+        deshacer.append(lambda: (_cfg._escribir_config(actual, original), bak.unlink(missing_ok=True)))
         _escribir_config(nueva, plan.config)
         return [f"rewrote {nueva} with English keys (previous version: {bak})"]
+    era_enlace = actual.is_symlink()
     deshacer.append(lambda: nueva.unlink(missing_ok=True))
     _escribir_config(nueva, plan.config)
     os.rename(actual, bak)
     deshacer.append(lambda: os.rename(bak, actual))
-    hecho = [f"wrote {nueva} with English keys", f"renamed {actual} → {bak} (kept, never deleted)"]
+    ren = (f"renamed symlink {actual} → {bak} (target untouched, never deleted)" if era_enlace else
+           f"renamed {actual} → {bak} (kept, never deleted)")
+    hecho = [f"wrote {nueva} with English keys", ren]
     return hecho + ([aviso_variable(plan, "no longer exists")] if plan.quitar_variable else [])
 
 
