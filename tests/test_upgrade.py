@@ -267,7 +267,8 @@ def test_sin_configuracion_por_defecto_sugiere_el_comando_exacto(hogar, entorno,
     monkeypatch.delenv("RATIFACT_CONFIG")
     en_uso = tmp_path / "repo" / "projects.json"
     en_uso.parent.mkdir()
-    en_uso.write_text("{}")
+    anterior = '{"viejo": {"ruta": "/x"}}'          # con claves en español: upgrade tiene algo que hacer
+    en_uso.write_text(anterior)
     por_defecto = lambda: [Proceso(5, "ratifact serve", en_uso)]          # a server of another HOME, no variable
     assert upgrade.main(procesos=por_defecto, origen=tmp_path / "nada") == 1
     assert "RATIFACT_CONFIG=" not in capsys.readouterr().out
@@ -278,8 +279,13 @@ def test_sin_configuracion_por_defecto_sugiere_el_comando_exacto(hogar, entorno,
     (copia / "ratifact").mkdir(parents=True)
     (copia / "ratifact" / "__init__.py").write_text("")
     (copia / "pyproject.toml").write_text('[project]\nname = "ratifact"\n')
-    (copia / "projects.json").write_text("{}")
+    (copia / "projects.json").write_text(anterior)
     assert doctor.main(procesos=lambda: [], paquete=copia / "ratifact", log_viejo=None) == 1
     assert f"`RATIFACT_CONFIG={copia / 'projects.json'} ratifact upgrade`" in capsys.readouterr().out
     assert upgrade.main(procesos=lambda: [], origen=tmp_path / "nada") == 1
     assert "RATIFACT_CONFIG=" not in capsys.readouterr().out    # nothing found: no made-up suggestion
+    en_uso.write_text("{}")                                      # up to date: use it, nothing to upgrade
+    assert upgrade.main(procesos=procesos, origen=tmp_path / "nada") == 1
+    salida = capsys.readouterr().out
+    assert f"{en_uso} is up to date: use it with `export RATIFACT_CONFIG={en_uso}`" in salida
+    assert f"RATIFACT_CONFIG={en_uso} ratifact upgrade" not in salida

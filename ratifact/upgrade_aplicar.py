@@ -16,7 +16,7 @@ from typing import Callable
 from ratifact import esquema, retirado, rutas
 from ratifact.esquema import VERSION_ESQUEMA
 from ratifact.registros import _escribir_atomico, _vistas_en
-from ratifact.upgrade import Plan
+from ratifact.upgrade import Plan, aviso_variable
 from ratifact.vocabulario import VISTA_ABIERTOS, VISTA_DECISIONES
 
 
@@ -98,7 +98,8 @@ def _paso_config(plan: Plan, deshacer: list[Callable[[], None]]) -> list[str]:
     _escribir_config(nueva, plan.config)
     os.rename(actual, bak)
     deshacer.append(lambda: os.rename(bak, actual))
-    return [f"wrote {nueva} with English keys", f"renamed {actual} → {bak} (kept, never deleted)"]
+    hecho = [f"wrote {nueva} with English keys", f"renamed {actual} → {bak} (kept, never deleted)"]
+    return hecho + ([aviso_variable(plan, "no longer exists")] if plan.quitar_variable else [])
 
 
 def _memorias_finales(plan: Plan) -> list[tuple[str, Path]]:

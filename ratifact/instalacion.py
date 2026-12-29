@@ -118,6 +118,10 @@ def inventario(config: Path | None = None, base: Path | None = None) -> Instalac
         datos = json.loads(config.read_text(encoding="utf-8"))
     except ValueError as e:
         raise _cfg.ErrorMemoria(f"{config} is not valid JSON ({e}).") from e
+    except OSError as e:
+        raise _cfg.ErrorMemoria(f"{config} could not be read ({e.strerror}).") from e
+    if not isinstance(datos, dict):
+        raise _cfg.ErrorMemoria(f"{config} is not a JSON object.")
     proyectos = [_proyecto(n, e, base) for n, e in datos.items() if isinstance(e, dict)]
     return Instalacion(config, datos, base, proyectos)
 
@@ -236,12 +240,3 @@ def sugerencias_config(procesos: list[Proceso], origen: Path | None) -> list[Pat
         if c.resolve() not in {s.resolve() for s in salida}:
             salida.append(c)
     return salida
-
-
-def mensaje_sugerencia(candidatas: list[Path]) -> str:
-    """El comando exacto para cada configuración encontrada (vacío si no hay ninguna)."""
-    if not candidatas:
-        return ""
-    comandos = "; ".join(f"`RATIFACT_CONFIG={c} ratifact upgrade`" for c in candidatas)
-    return (f"the default configuration {rutas.config_nueva()} does not exist, but a projects.json is in use "
-            f"(running servers or next to the source install): review the plan with {comandos}")
