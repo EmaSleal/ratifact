@@ -74,12 +74,22 @@ def _vistas_desactualizadas(mem: Path) -> bool:
     return any(not r.is_file() or r.read_text(encoding="utf-8") != t for r, t in _vistas_en(mem).items())
 
 
+def respaldo_libre(config: Path) -> Path:
+    """projects.json.bak-v1 (or -2, -3… if one already exists as a file or symlink: never overwritten)."""
+    destino, n = rutas.respaldo(config), 1
+    while destino.exists() or destino.is_symlink():
+        n += 1
+        destino = config.with_name(f"{rutas.respaldo(config).name}-{n}")
+    return destino
+
+
 def _config_upgrade(config: Path | None) -> Path | None:
     """Sin config explícita ni RATIFACT_CONFIG y sin config nueva, localiza la pre-1.1 vía `rutas.config_vieja()`."""
     if config is not None or os.environ.get("RATIFACT_CONFIG"):
         return config
-    if not rutas.config_nueva().is_file() and rutas.config_vieja().is_file():
-        return rutas.config_vieja()
+    nueva, vieja = rutas.config_nueva(), rutas.config_vieja()
+    if not nueva.is_file() and not nueva.is_symlink() and (vieja.is_file() or vieja.is_symlink()):
+        return vieja
     return None
 
 
@@ -109,7 +119,7 @@ def planificar(config: Path | None = None, base: Path | None = None,
     if nueva != inst.datos or (fuera and not elegida):
         plan.config = nueva
         plan.quitar_variable = elegida
-        if plan.config_nueva.exists() and fuera:
+        if (plan.config_nueva.exists() or plan.config_nueva.is_symlink()) and fuera:
             plan.bloqueos.append(f"{plan.config_nueva} already exists but the configuration in use is {inst.config} "
                                  "(set by RATIFACT_CONFIG); merge them by hand.")
     viejo, nuevo = log_viejo or rutas.log_viejo(), rutas.log_por_defecto()
@@ -193,11 +203,13 @@ def describir(plan: Plan) -> list[str]:
         if p.ubicacion != VIEJA and p.existe and plan.config is not None:
             lineas.append(f"2. keep {p.nombre} at {p.mem} ({p.ubicacion})")
     if plan.config is not None:
-        lineas.append(f"3. write {plan.config_nueva} with English keys; rename {plan.inst.config} to "
-                      f"{rutas.respaldo(plan.inst.config).name}" if plan.inst.config.resolve() !=
-                      plan.config_nueva.resolve() else
-                      f"3. rewrite {plan.config_nueva} with English keys (copy kept as "
-                      f"{rutas.respaldo(plan.config_nueva).name})")
+        bak = respaldo_libre(plan.inst.config)
+        if plan.inst.config.resolve() != plan.config_nueva.resolve():
+            ren = (f"rename symlink {plan.inst.config} to {bak.name} (target untouched)"
+                   if plan.inst.config.is_symlink() else f"rename {plan.inst.config} to {bak.name}")
+            lineas.append(f"3. write {plan.config_nueva} with English keys; {ren}")
+        else:
+            lineas.append(f"3. rewrite {plan.config_nueva} with English keys (copy kept as {bak.name})")
     if plan.quitar_variable:
         lineas.append(f"3. {aviso_variable(plan, 'step 3 renames')}")
     for p in plan.vistas:

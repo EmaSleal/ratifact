@@ -103,9 +103,10 @@ log. To silence it, rename them in each client configuration (`~/.config/Claude/
 RATIFACT_CONFIG=<home>/Projects/.memoria-proyectos/projects.json
 ```
 
-Without any variable, the configuration is `~/.config/ratifact/projects.json` if it exists, else
-`~/.config/memoria-proyectos/projects.json`. The MCP server key (`memoria-proyectos`) did not change in this release;
-The `ratifact` key replaces it (below).
+Without `RATIFACT_CONFIG`, the configuration is always `~/.config/ratifact/projects.json` (since 1.1 the server no
+longer falls back to `~/.config/memoria-proyectos/projects.json`; if only that older file exists, it is ignored with a
+one-time notice telling you to run `ratifact upgrade` to migrate it). The MCP server key (`memoria-proyectos`) did not
+change in 1.0; the `ratifact` key replaces it (below).
 
 Tool and parameter **names** have no Spanish aliases: a client with the old instructions fails with an unknown tool.
 

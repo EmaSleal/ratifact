@@ -112,10 +112,11 @@ def inventario(config: Path | None = None, base: Path | None = None) -> Instalac
     """Lee projects.json (el que usaría el servidor ahora) sin escribir nada."""
     config = config or _ruta_config()
     base = base or _base()
-    if not config.is_file():
+    destino = _cfg._resolver_config(config)
+    if not destino.is_file():
         raise _cfg.ErrorMemoria(f"Configuration file {config} does not exist.")
     try:
-        datos = json.loads(config.read_text(encoding="utf-8"))
+        datos = json.loads(destino.read_text(encoding="utf-8"))
     except ValueError as e:
         raise _cfg.ErrorMemoria(f"{config} is not valid JSON ({e}).") from e
     except OSError as e:
@@ -230,7 +231,7 @@ def sugerencias_config(procesos: list[Proceso], origen: Path | None) -> list[Pat
     en marcha (RATIFACT_CONFIG / MEMORIA_PROYECTOS_CONFIG) y el que está junto al repositorio de origen."""
     if os.environ.get("RATIFACT_CONFIG") or os.environ.get("MEMORIA_PROYECTOS_CONFIG"):
         return []
-    if rutas.config_nueva().exists() or rutas.config_vieja().exists():
+    if rutas.config_nueva().exists() or rutas.config_nueva().is_symlink() or rutas.config_vieja().exists():
         return []
     candidatas = [p.config for p in procesos if p.por_variable and p.config is not None and p.config.is_file()]
     if origen is not None and (origen / "projects.json").is_file():

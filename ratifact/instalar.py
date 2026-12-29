@@ -54,6 +54,7 @@ class Plan:
     ejecutable: str | None
     bloqueo: str = ""                                       # why --apply cannot run at all
     config: Path | None = None                              # projects.json to create
+    error_config: str = ""                                  # unreadable/invalid projects.json
     avisos: list[str] = field(default_factory=list)
     avisos_terminal: list[str] = field(default_factory=list)
     clientes: list[cl.PlanCliente] = field(default_factory=list)
@@ -73,11 +74,12 @@ class Plan:
 
     @property
     def vacio(self) -> bool:
-        return not self.pendientes and not any(c.error for c in self.clientes)
+        return not self.pendientes and not self.error_config and not any(c.error for c in self.clientes)
 
 
 def _config_a_crear(procesos: list[Proceso], plan: Plan) -> None:
-    if os.environ.get("RATIFACT_CONFIG") or os.environ.get("MEMORIA_PROYECTOS_CONFIG") or rutas.config_nueva().exists():
+    nueva = rutas.config_nueva()
+    if os.environ.get("RATIFACT_CONFIG") or os.environ.get("MEMORIA_PROYECTOS_CONFIG") or nueva.exists() or nueva.is_symlink():
         return
     if rutas.config_vieja().exists():
         plan.avisos.append(f"{rutas.config_vieja()} is the configuration of memoria-proyectos: run `ratifact upgrade` "
@@ -91,6 +93,9 @@ def _config_a_crear(procesos: list[Proceso], plan: Plan) -> None:
 
 
 def _manuales(plan: Plan) -> None:
+    if plan.error_config:
+        plan.manuales.append(f"{plan.error_config} Fix it by hand (project CLAUDE.md/AGENTS.md blocks and per-project "
+                             "permissions could not be checked)")
     for c in plan.clientes:
         if c.cliente.nombre == "claude-desktop" and c.estado == cl.VIEJA:
             plan.manuales.append("Claude Desktop keeps tool approvals per server name: in Settings → Connectors → "
@@ -138,7 +143,11 @@ def planificar(ejecutable: str | None, paquete: Path, claude=_BUSCAR, cliente: s
     term_cfg = os.environ.get(ce.CLAVE_CONFIG, "")
     plan.avisos_terminal = ce.avisos_variable_terminal(plan.clientes, term_cfg, aplicado=False)
     encontrados = {c.nombre for c in elegidos if c.encontrado}
-    proyectos = ex.proyectos_de(_ruta_config())
+    cfg = _ruta_config()
+    proyectos, plan.error_config, existe_cfg = ex.leer_proyectos(cfg)
+    if not existe_cfg and term_cfg:
+        plan.avisos.append(f"{cfg} (set by {ce.CLAVE_CONFIG}) does not exist yet: the first `register_project` "
+                           "will create it")
     codigos = [(n, Path(_valor(e, "ruta")).expanduser().resolve()) for n, e in proyectos if _valor(e, "ruta")]
     if "claude-code" in encontrados:
         plan.permisos = ex.planificar_permisos([(Path.home() / ".claude" / "settings.json", False),
@@ -156,7 +165,10 @@ def planificar(ejecutable: str | None, paquete: Path, claude=_BUSCAR, cliente: s
 
 def describir(plan: Plan) -> list[str]:
     lineas = [f"Executable: {plan.ejecutable or 'not found'}"]
-    if plan.config:
+    if plan.error_config:
+        lineas.append(f"Configuration: error — {plan.error_config} (left untouched; project CLAUDE.md/AGENTS.md blocks "
+                      "and per-project permissions skipped)")
+    elif plan.config:
         lineas.append(f"Configuration: create {plan.config} (empty; projects are written with English keys)")
     lineas.append("Clients:")
     for c in plan.clientes:
@@ -191,7 +203,8 @@ def _final(plan: Plan) -> list[str]:
         lineas.append("Manual steps (cannot be done automatically):")
         lineas += [f"  - {m}" for m in plan.manuales]
     lineas.append("Integrations per project (detected, default auto; never asked):")
-    lineas += [f"  {l}" for l in plan.integraciones] or ["  (no registered projects)"]
+    lineas += [f"  {l}" for l in plan.integraciones] or [
+        "  (skipped: configuration file could not be read)" if plan.error_config else "  (no registered projects)"]
     lineas += ["  engram is never detected: its guidance is conditional (used only if you have it).",
                '  Turn one off with update_project("<project>", integrations="codegraph=off").']
     return lineas
@@ -219,6 +232,8 @@ def ejecutar(plan: Plan, correr: Callable = subprocess.run) -> tuple[list[str], 
             fallos.append(str(e))
     if plan.config:
         paso(lambda: _crear_config(plan.config))
+    if plan.error_config:
+        fallos.append(f"{plan.error_config} Skipped project CLAUDE.md/AGENTS.md blocks and per-project permissions.")
     for c in plan.clientes:
         if c.cambia or c.error:
             paso(lambda c=c: cl.aplicar(c, correr))
@@ -252,9 +267,11 @@ def main(aplicar: bool = False, cliente: str | None = None, ejecutable=_BUSCAR, 
         return 0
     if not aplicar:
         print("\n".join(_final(plan)))
-        print("Dry run: nothing was changed. Run `ratifact install --apply` to do it.")
-        print(_respaldos())
-        return 1 if any(c.error for c in plan.clientes) else 0
+        print("Dry run: nothing was changed. Run `ratifact install --apply` to do it." if plan.pendientes else
+              "Dry run: nothing was changed.")
+        if plan.pendientes:
+            print(_respaldos())
+        return 1 if plan.error_config or any(c.error for c in plan.clientes) else 0
     if plan.bloqueo:
         print(f"Aborted — nothing was changed: {plan.bloqueo}")
         return 1
