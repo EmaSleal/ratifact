@@ -448,7 +448,7 @@ What is new in 1.4:
   other environment variables.
 - **Symlinked `projects.json` preserved on write and clearer `ratifact install` configuration errors**:
   - When `projects.json` (at the default path or via `RATIFACT_CONFIG`) is a symbolic link — absolute, relative or
-    chained — `register_project`, `update_project` (including rollback on initialization failure) and `ratifact upgrade`
+    chained — `register_project` (including rollback on initialization failure), `update_project` and `ratifact upgrade`
     preserve the link, write atomically to its real target and preserve the target's permissions. When upgrading a
     legacy `RATIFACT_CONFIG` symlink, `upgrade --apply` leaves the real target untouched and renames only the symlink
     (announcing the exact backup name on disk without calling it a copy). Broken or circular symlinks fail with an error
@@ -467,8 +467,9 @@ What is new in 1.4:
 
 Follow these steps in order:
 
-1. **Upgrade the package**: run `uv tool upgrade ratifact` (from PyPI) or
-   `uv tool install --reinstall <path to the clone>` (from a local checkout).
+1. **Upgrade the package first**: run `uv tool upgrade ratifact` (from PyPI) or
+   `uv tool install --reinstall <path to the clone>` (from a local checkout). Do this before step 3: up to 1.3,
+   `ratifact install --apply` removes environment variables from client entries.
 2. **Close every client** (Claude Desktop, Claude Code, Codex, Pi).
 3. **Run `ratifact install --apply`** (from the upgraded installation): where needed, it repairs the `/run-task` links
    (for example, if the upgrade moved the package to another Python version), updates client entries while preserving
@@ -480,3 +481,20 @@ Follow these steps in order:
 5. **Run `ratifact doctor`**: read-only check of the installed version, `ratifact serve` processes still running from
    before the update, client configuration (including per-client `RATIFACT_CONFIG` paths), `/run-task` links and
    registered projects (`Pending actions: none` when everything is clean).
+
+### If 1.3 or earlier already changed your configuration
+
+- **`Configuration file … does not exist` after `ratifact upgrade --apply`**: your projects are in
+  `~/.config/ratifact/projects.json`. Remove `RATIFACT_CONFIG` from your terminal and from every client (in 1.4 or
+  later, `ratifact install --apply` removes a stale `RATIFACT_CONFIG` from clients automatically), then restart the
+  clients. The previous file is next to its old location as `projects.json.bak-v1` (or `<file>.bak-v1`, with `-2`,
+  `-3`, … if a backup already existed).
+- **`ratifact install --apply` removed environment variables from a client**: upgrade to 1.4 or later first, then copy
+  the `env` of the `ratifact` entry (or `memoria-proyectos`, if the backup predates the rename) back from the backup
+  next to the client file (`<file>.bak-ratifact-<date>`, or `-2`, `-3`, … if `install --apply` ran more than once that
+  day — pick the backup from before the variables were removed). In Claude Desktop, Claude Code and Pi, restore `"env"`
+  inside `mcpServers.ratifact`; in Codex (`~/.codex/config.toml`), restore `[mcp_servers.ratifact.env]` (or the
+  inline/dotted `env` inside `[mcp_servers.ratifact]`). Drop any ignored `MEMORIA_PROYECTOS_*` variables (or run
+  `ratifact install --apply` in 1.4 or later to drop only those while keeping the rest), then restart the client.
+- **Closed pending items that lost their decision id** cannot be repaired automatically: the id was not stored anywhere
+  else in the record.
