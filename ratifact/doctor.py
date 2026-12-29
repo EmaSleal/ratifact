@@ -152,18 +152,32 @@ def _settings(config: Path, acciones: list[str]) -> list[str]:
 
 
 def _clientes(acciones: list[str], paquete: Path | None = None) -> list[str]:
-    """configured with ratifact / old configuration / not configured / not found, per client (T-013)."""
-    from ratifact import clientes as cl
-    lineas = ["Clients:"]
-    for c in cl.clientes():
-        e = cl.estado(c)
-        lineas.append(f"  {c.titulo}: {e}" + (f" ({c.archivo})" if c.encontrado else ""))
-        if e == cl.VIEJA:
+    """configured with ratifact / old configuration / not configured / not found, per client."""
+    from ratifact import clientes as cl, clientes_env as ce
+    lineas, lista = ["Clients:"], cl.clientes()
+    for c in lista:
+        info = cl.inspeccionar(c)
+        lineas.append(f"  {c.titulo}: {info.estado}" + (f" ({c.archivo})" if c.encontrado else ""))
+        resumen = ce.resumen_env(info.env)
+        if resumen:
+            lineas.append(f"    {resumen}")
+        if info.estado.startswith("error"):
+            acciones.append(f"{c.titulo}: {info.estado}")
+            continue
+        if info.config_estado == "quitar":
+            acciones.append(f"{c.titulo}: {ce.CLAVE_CONFIG} points to {info.env[ce.CLAVE_CONFIG]}, which does not "
+                            f"exist (default {rutas.config_nueva()} exists): run `ratifact install --apply` to remove it")
+        elif info.config_estado == "falta":
+            acciones.append(f"{c.titulo}: {ce.CLAVE_CONFIG} points to {info.env[ce.CLAVE_CONFIG]}, which does not "
+                            f"exist (and neither does {rutas.config_nueva()}): fix the path in {c.archivo} or create "
+                            "the file")
+        if info.clave_o_comando_viejo:
             acciones.append(f"{c.titulo} has the old configuration ({cl.CLAVE_VIEJA} or another command): run "
                             "`ratifact install --apply` (`ratifact install` alone shows the plan)")
-        elif e.startswith("error"):
-            acciones.append(f"{c.titulo}: {e}")
-    return lineas + _enlaces({c.nombre for c in cl.clientes() if c.encontrado}, acciones, paquete)
+        elif info.ignoradas:
+            acciones.append(f"{c.titulo} has ignored environment variable(s) ({', '.join(info.ignoradas)}): run "
+                            "`ratifact install --apply` (`ratifact install` alone shows the plan)")
+    return lineas + _enlaces({c.nombre for c in lista if c.encontrado}, acciones, paquete)
 
 
 def _enlaces(encontrados: set[str], acciones: list[str], paquete: Path | None) -> list[str]:

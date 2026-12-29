@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from ratifact import clientes as cl
+from ratifact import clientes_env as ce
 from ratifact import instalar_extras as ex
 from ratifact import retirado as ret
 from ratifact import rutas
@@ -54,6 +55,7 @@ class Plan:
     bloqueo: str = ""                                       # why --apply cannot run at all
     config: Path | None = None                              # projects.json to create
     avisos: list[str] = field(default_factory=list)
+    avisos_terminal: list[str] = field(default_factory=list)
     clientes: list[cl.PlanCliente] = field(default_factory=list)
     permisos: list[ex.Cambio] = field(default_factory=list)
     bloques: list[ex.Cambio] = field(default_factory=list)
@@ -131,7 +133,10 @@ def planificar(ejecutable: str | None, paquete: Path, claude=_BUSCAR, cliente: s
                         f"it; run the installed one instead: `{ejecutable} install --apply`")
     _config_a_crear(procesos(), plan)
     elegidos = [c for c in cl.clientes(claude=claude) if cliente in (None, c.nombre)]
-    plan.clientes = [cl.planificar(c, ejecutable or "<ratifact executable>") for c in elegidos]
+    exe_ref = ejecutable or "<ratifact executable>"
+    plan.clientes = [cl.planificar(c, exe_ref) for c in elegidos]
+    term_cfg = os.environ.get(ce.CLAVE_CONFIG, "")
+    plan.avisos_terminal = ce.avisos_variable_terminal(plan.clientes, term_cfg, aplicado=False)
     encontrados = {c.nombre for c in elegidos if c.encontrado}
     proyectos = ex.proyectos_de(_ruta_config())
     codigos = [(n, Path(_valor(e, "ruta")).expanduser().resolve()) for n, e in proyectos if _valor(e, "ruta")]
@@ -162,6 +167,9 @@ def describir(plan: Plan) -> list[str]:
         else:
             lineas.append(f"  {c.cliente.titulo}: {c.estado}" + (f" → {c.descripcion} ({c.cliente.archivo})"
                                                                  if c.cambia else ""))
+            resumen = ce.resumen_env(c.env_actual)
+            if resumen:
+                lineas.append(f"    {resumen}")
     if plan.permisos:
         lineas.append("Claude Code permissions:")
         lineas += [f"  {c.ruta}: {'; '.join(c.cambios)}" for c in plan.permisos if not c.error]
@@ -178,7 +186,7 @@ def describir(plan: Plan) -> list[str]:
 
 
 def _final(plan: Plan) -> list[str]:
-    lineas = [f"Note: {a}" for a in plan.avisos]
+    lineas = [f"Note: {a}" for a in (*plan.avisos, *plan.avisos_terminal)]
     if plan.manuales:
         lineas.append("Manual steps (cannot be done automatically):")
         lineas += [f"  - {m}" for m in plan.manuales]
@@ -251,6 +259,7 @@ def main(aplicar: bool = False, cliente: str | None = None, ejecutable=_BUSCAR, 
         print(f"Aborted — nothing was changed: {plan.bloqueo}")
         return 1
     hecho, fallos = ejecutar(plan, correr)
+    plan.avisos_terminal = ce.avisos_variable_terminal(plan.clientes, os.environ.get(ce.CLAVE_CONFIG, ""), aplicado=True)
     if hecho:
         print("Done:")
         print("\n".join(f"  {l}" for l in hecho))

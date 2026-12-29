@@ -208,8 +208,9 @@ to the fragments below.
 ### 3. Point each client at `ratifact serve`
 
 Now this is `ratifact install --apply` (next section): it writes the entry of each client with the absolute
-path of the installed executable (`uv tool dir --bin`, usually `<home>/.local/bin/ratifact`), args `["serve"]` and no
-environment variables, under the new server key `ratifact`. Then restart every client and run `ratifact doctor`: it
+path of the installed executable (`uv tool dir --bin`, usually `<home>/.local/bin/ratifact`) and args `["serve"]`
+under the new server key `ratifact` (preserving any user-defined environment variables such as `RATIFACT_CONFIG` while
+removing ignored `MEMORIA_PROYECTOS_*`; new entries have no `env`). Then restart every client and run `ratifact doctor`: it
 should end with `Pending actions: none`.
 
 ### 4. After every merge into main
@@ -243,12 +244,21 @@ What `--apply` does, each part independent of the others (an error in one client
    one next to the source install) it says what to do with it instead of creating anything: use it with
    `export RATIFACT_CONFIG=<path>` if it is up to date, or `RATIFACT_CONFIG=<path> ratifact upgrade` if it is older.
 2. **Clients.** Claude Desktop, Claude Code (`claude mcp add --scope user`, or `~/.claude.json` without the `claude`
-   command), Pi and Codex get the server key `ratifact` with `command` = absolute path of the installed executable,
-   `args = ["serve"]` and no env. A `memoria-proyectos` entry is replaced (never both); other servers and settings stay
+   command), Pi and Codex get the server key `ratifact` with `command` = absolute path of the installed executable and
+   `args = ["serve"]`. New entries are created without `env`; rewriting an existing entry preserves user-defined
+   environment variables (such as `RATIFACT_CONFIG`), removing only ignored `MEMORIA_PROYECTOS_*` variables (and
+   omitting `env` if none remain). If a client's `RATIFACT_CONFIG` points to a non-existent file and
+   `~/.config/ratifact/projects.json` exists, `install --apply` removes that variable and reports it (if neither
+   exists, `install` leaves it untouched and `doctor` warns). `install` never copies terminal `RATIFACT_CONFIG` into
+   clients: if set in the terminal and missing in a found client, it warns and explains how to add it in that client.
+   Only the `RATIFACT_CONFIG` path and the names (never the values) of other variables are shown. A
+   `memoria-proyectos` entry is replaced (never both); other servers and settings stay
    identical; unknown keys of the old entry (e.g. Codex `startup_timeout_sec`, Pi `lifecycle`) are kept. Each file is
    backed up as `<file>.bak-ratifact-<date>`, the new text is validated by parsing it again (JSON; TOML with tomllib,
    or tomli on Python 3.10) and replaced atomically. An invalid input file is reported with its line and left
-   untouched. Codex is a bounded edit: only the server's own tables change (the `.env` table is dropped and
+   untouched. Codex is a bounded edit: only the server's own tables change (user environment variables from
+   `[mcp_servers.<key>.env]` or inline `env = { ... }` are preserved in `[mcp_servers.ratifact.env]`, dropping only
+   `MEMORIA_PROYECTOS_*` and stale `RATIFACT_CONFIG` when the default exists, and omitting `.env` if empty;
    `.tools.<tool>` approval tables move to `[mcp_servers.ratifact.tools.<tool>]`, v0 Spanish names translated).
 3. **Claude Code permissions.** In `~/.claude/settings.json` and in `.claude/settings.json` of each registered
    project, `permissions.allow` / `ask` / `deny` entries `mcp__memoria-proyectos__<tool>` become
